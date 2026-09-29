@@ -1,0 +1,15 @@
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.env
+.vscode
+.DS_Store
+README.md
+fiturupdate.md
+database.sql
+static/generated/roboflow/*.png

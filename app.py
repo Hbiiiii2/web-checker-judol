@@ -23,7 +23,7 @@ except Exception:
 load_dotenv()
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY')
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'default-supersecretkey-jagantara-2026')
 
 # =============================================
 # ML MODEL LOADING
@@ -89,6 +89,7 @@ ROBOFLOW_API_KEY = os.getenv('ROBOFLOW_API_KEY', '')
 ROBOFLOW_WORKSPACE = os.getenv('ROBOFLOW_WORKSPACE', '')
 ROBOFLOW_WORKFLOW_ID = os.getenv('ROBOFLOW_WORKFLOW_ID', '')
 ROBOFLOW_IMAGE_DIR = os.path.join(os.path.dirname(__file__), 'static', 'generated', 'roboflow')
+os.makedirs(ROBOFLOW_IMAGE_DIR, exist_ok=True)
 
 def clean_text(text: str) -> str:
     text = str(text).lower()
@@ -832,5 +833,16 @@ def check_website():
     
     return render_template('result.html', result=result)
 
+
+@app.route('/health')
+def health():
+    return jsonify({
+        'status': 'healthy',
+        'ml_loaded': ml_model is not None and ml_vectorizer is not None and ml_scaler is not None
+    }), 200
+
+
 if __name__ == '__main__':
-    app.run(port=3000, debug=True)
+    port = int(os.environ.get('PORT', 3000))
+    debug_mode = os.environ.get('FLASK_DEBUG', 'false').lower() in ('true', '1')
+    app.run(host='0.0.0.0', port=port, debug=debug_mode)
