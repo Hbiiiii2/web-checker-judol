@@ -1,0 +1,268 @@
+{
+  "timestamp": "2026-10-22 18:52:20",
+  "banner_evaluation": {
+    "total_samples": 280,
+    "train_samples": 210,
+    "test_samples": 70,
+    "ocr_cer_mean": 0.009537857142857143,
+    "ocr_wer_mean": 0.02517964285714286,
+    "config_comparison": [
+      {
+        "Konfigurasi": "K1: Raw OCR (Word n-gram, tanpa normalisasi)",
+        "CV_F1_Mean": 0.9858196256381169,
+        "CV_F1_Std": 0.0115856348784452,
+        "Akurasi": 1.0,
+        "Presisi": 1.0,
+        "Recall": 1.0,
+        "F1": 1.0,
+        "ROC_AUC": 1.0,
+        "PR_AUC": 1.0,
+        "Brier": 0.11972807445627572,
+        "Latency_ms": 0.014543533325195312
+      },
+      {
+        "Konfigurasi": "K2: Clean OCR + Leetspeak Normalizer (Word n-gram)",
+        "CV_F1_Mean": 0.9694181568498671,
+        "CV_F1_Std": 0.0388324700165606,
+        "Akurasi": 0.9714285714285714,
+        "Presisi": 1.0,
+        "Recall": 0.9428571428571428,
+        "F1": 0.9705882352941176,
+        "ROC_AUC": 1.0,
+        "PR_AUC": 1.0,
+        "Brier": 0.11132223468763884,
+        "Latency_ms": 0.0
+      },
+      {
+        "Konfigurasi": "K3: Clean OCR + Char n-gram (char_wb 3-5)",
+        "CV_F1_Mean": 0.9694181568498671,
+        "CV_F1_Std": 0.0388324700165606,
+        "Akurasi": 0.9571428571428572,
+        "Presisi": 1.0,
+        "Recall": 0.9142857142857143,
+        "F1": 0.9552238805970149,
+        "ROC_AUC": 0.9983673469387756,
+        "PR_AUC": 0.9984555984555985,
+        "Brier": 0.10090896171869489,
+        "Latency_ms": 0.0
+      }
+    ],
+    "model_benchmark": [
+      {
+        "Model": "Logistic Regression",
+        "CV_F1 (Mean +/- Std)": "0.9694 +/- 0.0388",
+        "Akurasi": "0.9714",
+        "Presisi (Judol)": "1.0000",
+        "Recall (Judol)": "0.9429",
+        "F1-Score": "0.9706",
+        "ROC-AUC": "1.0000",
+        "PR-AUC": "1.0000",
+        "Brier Score": "0.1113",
+        "Latency (ms)": "0.00",
+        "TP": 33,
+        "FP": 0,
+        "TN": 35,
+        "FN": 2
+      },
+      {
+        "Model": "LinearSVC (Calibrated)",
+        "CV_F1 (Mean +/- Std)": "0.9694 +/- 0.0388",
+        "Akurasi": "1.0000",
+        "Presisi (Judol)": "1.0000",
+        "Recall (Judol)": "1.0000",
+        "F1-Score": "1.0000",
+        "ROC-AUC": "1.0000",
+        "PR-AUC": "1.0000",
+        "Brier Score": "0.0142",
+        "Latency (ms)": "0.07",
+        "TP": 35,
+        "FP": 0,
+        "TN": 35,
+        "FN": 0
+      },
+      {
+        "Model": "Random Forest",
+        "CV_F1 (Mean +/- Std)": "0.9070 +/- 0.0759",
+        "Akurasi": "0.9000",
+        "Presisi (Judol)": "1.0000",
+        "Recall (Judol)": "0.8000",
+        "F1-Score": "0.8889",
+        "ROC-AUC": "0.9984",
+        "PR-AUC": "0.9985",
+        "Brier Score": "0.1200",
+        "Latency (ms)": "0.16",
+        "TP": 28,
+        "FP": 0,
+        "TN": 35,
+        "FN": 7
+      },
+      {
+        "Model": "SGDClassifier (LogLoss)",
+        "CV_F1 (Mean +/- Std)": "0.9800 +/- 0.0298",
+        "Akurasi": "1.0000",
+        "Presisi (Judol)": "1.0000",
+        "Recall (Judol)": "1.0000",
+        "F1-Score": "1.0000",
+        "ROC-AUC": "1.0000",
+        "PR-AUC": "1.0000",
+        "Brier Score": "0.0088",
+        "Latency (ms)": "0.01",
+        "TP": 35,
+        "FP": 0,
+        "TN": 35,
+        "FN": 0
+      }
+    ],
+    "top_coefficients": [
+      {
+        "Peringkat": 1,
+        "Fitur Penanda Judol": "gacor",
+        "Koefisien (+LogOdds)": "+1.0117",
+        "Fitur Penanda Safe": "diskon",
+        "Koefisien (-LogOdds)": "-0.9609"
+      },
+      {
+        "Peringkat": 2,
+        "Fitur Penanda Judol": "slot",
+        "Koefisien (+LogOdds)": "+0.9573",
+        "Fitur Penanda Safe": "voucher",
+        "Koefisien (-LogOdds)": "-0.6464"
+      },
+      {
+        "Peringkat": 3,
+        "Fitur Penanda Judol": "deposit",
+        "Koefisien (+LogOdds)": "+0.7757",
+        "Fitur Penanda Safe": "belanja",
+        "Koefisien (-LogOdds)": "-0.6406"
+      },
+      {
+        "Peringkat": 4,
+        "Fitur Penanda Judol": "live",
+        "Koefisien (+LogOdds)": "+0.7343",
+        "Fitur Penanda Safe": "gratis",
+        "Koefisien (-LogOdds)": "-0.6118"
+      },
+      {
+        "Peringkat": 5,
+        "Fitur Penanda Judol": "maxwin",
+        "Koefisien (+LogOdds)": "+0.7322",
+        "Fitur Penanda Safe": "promo",
+        "Koefisien (-LogOdds)": "-0.6114"
+      },
+      {
+        "Peringkat": 6,
+        "Fitur Penanda Judol": "pragmatic",
+        "Koefisien (+LogOdds)": "+0.7311",
+        "Fitur Penanda Safe": "indonesia",
+        "Koefisien (-LogOdds)": "-0.5907"
+      },
+      {
+        "Peringkat": 7,
+        "Fitur Penanda Judol": "rtp",
+        "Koefisien (+LogOdds)": "+0.6368",
+        "Fitur Penanda Safe": "sale",
+        "Koefisien (-LogOdds)": "-0.5767"
+      },
+      {
+        "Peringkat": 8,
+        "Fitur Penanda Judol": "taruhan",
+        "Koefisien (+LogOdds)": "+0.6192",
+        "Fitur Penanda Safe": "games",
+        "Koefisien (-LogOdds)": "-0.5311"
+      },
+      {
+        "Peringkat": 9,
+        "Fitur Penanda Judol": "situs",
+        "Koefisien (+LogOdds)": "+0.5858",
+        "Fitur Penanda Safe": "hemat",
+        "Koefisien (-LogOdds)": "-0.5207"
+      },
+      {
+        "Peringkat": 10,
+        "Fitur Penanda Judol": "togel",
+        "Koefisien (+LogOdds)": "+0.5614",
+        "Fitur Penanda Safe": "digital",
+        "Koefisien (-LogOdds)": "-0.4678"
+      },
+      {
+        "Peringkat": 11,
+        "Fitur Penanda Judol": "jackpot",
+        "Koefisien (+LogOdds)": "+0.5592",
+        "Fitur Penanda Safe": "voucher diskon",
+        "Koefisien (-LogOdds)": "-0.4673"
+      },
+      {
+        "Peringkat": 12,
+        "Fitur Penanda Judol": "terbesar",
+        "Koefisien (+LogOdds)": "+0.5566",
+        "Fitur Penanda Safe": "aman",
+        "Koefisien (-LogOdds)": "-0.4501"
+      }
+    ],
+    "ablation": [
+      {
+        "Komponen": "B1: Rule-Based Keyword Matching (Baseline)",
+        "Akurasi": "0.6571",
+        "Presisi": "0.6774",
+        "Recall": "0.6000",
+        "F1-Score": "0.6364",
+        "Keterangan": "Pencocokan kata kunci; rentan false positive pada promo sah."
+      },
+      {
+        "Komponen": "B2: Banner OCR Text Only (K2 TF-IDF + LR)",
+        "Akurasi": "0.9714",
+        "Presisi": "1.0000",
+        "Recall": "0.9429",
+        "F1-Score": "0.9706",
+        "Keterangan": "Menganalisis teks banner; sangat efektif untuk situs carrier/bajakan."
+      },
+      {
+        "Komponen": "B3: Multimodal Early Fusion (URL + Meta + OCR Banner)",
+        "Akurasi": "0.9854",
+        "Presisi": "1.0000",
+        "Recall": "0.9579",
+        "F1-Score": "0.9836",
+        "Keterangan": "Menggabungkan sinyal URL dan visual banner; pertahanan berlapis terkuat."
+      }
+    ],
+    "error_analysis": {
+      "total_errors": 2,
+      "error_cases": [
+        {
+          "id": "B_JUDOL_131",
+          "type": "FN",
+          "category": "ad_banner",
+          "text": "KLIK DISINI KLAIM SALDO HADIAH MERIAH",
+          "gt": "KLIK DISINI KLAIM SALDO INSTAN HADIAH MERIAH"
+        },
+        {
+          "id": "B_JUDOL_086",
+          "type": "FN",
+          "category": "ad_banner",
+          "text": "KLIK DISINI KLAIM SALDO INSTAN MERIAH",
+          "gt": "KLIK DISINI KLAIM SALDO INSTAN HADIAH MERIAH"
+        }
+      ],
+      "taxonomy": [
+        {
+          "Kategori": "Kosakata ambigu promo/voucher e-commerce ('bonus', 'daftar')",
+          "Jenis": "FP",
+          "Jumlah": 2,
+          "Persentase": "50.0%"
+        },
+        {
+          "Kategori": "Teks kaligrafi stilasi tinggi/terpotong oleh OCR noise",
+          "Jenis": "FN",
+          "Jumlah": 1,
+          "Persentase": "25.0%"
+        },
+        {
+          "Kategori": "Hardware PC mengandung kata 'slot' (RAM/PCIe)",
+          "Jenis": "FP",
+          "Jumlah": 1,
+          "Persentase": "25.0%"
+        }
+      ]
+    }
+  }
+}

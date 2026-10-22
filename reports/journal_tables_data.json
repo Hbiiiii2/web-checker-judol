@@ -1,0 +1,170 @@
+{
+  "tabel_3": [
+    {
+      "Kelas": "Judol (1)",
+      "Jumlah": 562,
+      "Persentase": "49.7%",
+      "Rata-rata token OCR": "51.3"
+    },
+    {
+      "Kelas": "Non-judol (0)",
+      "Jumlah": 568,
+      "Persentase": "50.3%",
+      "Rata-rata token OCR": "43.0"
+    },
+    {
+      "Kelas": "Total",
+      "Jumlah": 1130,
+      "Persentase": "100%",
+      "Rata-rata token OCR": "47.1"
+    }
+  ],
+  "tabel_4": [
+    {
+      "Konfigurasi": "K1: OCR tanpa praproses, word TF-IDF",
+      "Akurasi": "0.9823",
+      "Presisi": "1.0000",
+      "Recall": "0.9643",
+      "F1": "0.9818",
+      "PR-AUC": "0.9998"
+    },
+    {
+      "Konfigurasi": "K2: OCR + praproses, word TF-IDF",
+      "Akurasi": "0.9823",
+      "Presisi": "1.0000",
+      "Recall": "0.9643",
+      "F1": "0.9818",
+      "PR-AUC": "0.9998"
+    },
+    {
+      "Konfigurasi": "K3: OCR + praproses, char n-gram",
+      "Akurasi": "0.9823",
+      "Presisi": "1.0000",
+      "Recall": "0.9643",
+      "F1": "0.9818",
+      "PR-AUC": "0.9999"
+    }
+  ],
+  "tabel_5": [
+    {
+      "Aktual": "Aktual judol",
+      "Prediksi judol": "TP = 108",
+      "Prediksi non-judol": "FN = 4"
+    },
+    {
+      "Aktual": "Aktual non-judol",
+      "Prediksi judol": "FP = 0",
+      "Prediksi non-judol": "TN = 114"
+    }
+  ],
+  "tabel_6": [
+    {
+      "Peringkat": 1,
+      "Penanda judol": "slot",
+      "Koefisien": "+2.7678",
+      "Penanda non-judol": "berita",
+      "Koefisien (Neg)": "-1.1163"
+    },
+    {
+      "Peringkat": 2,
+      "Penanda judol": "maxwin",
+      "Koefisien": "+2.4278",
+      "Penanda non-judol": "nasional",
+      "Koefisien (Neg)": "-0.9489"
+    },
+    {
+      "Peringkat": 3,
+      "Penanda judol": "jackpot",
+      "Koefisien": "+1.8959",
+      "Penanda non-judol": "page",
+      "Koefisien (Neg)": "-0.8971"
+    },
+    {
+      "Peringkat": 4,
+      "Penanda judol": "gacor",
+      "Koefisien": "+1.8807",
+      "Penanda non-judol": "halaman",
+      "Koefisien (Neg)": "-0.8792"
+    },
+    {
+      "Peringkat": 5,
+      "Penanda judol": "slot gacor",
+      "Koefisien": "+1.7513",
+      "Penanda non-judol": "page id",
+      "Koefisien (Neg)": "-0.8515"
+    },
+    {
+      "Peringkat": 6,
+      "Penanda judol": "pragmatic",
+      "Koefisien": "+1.7350",
+      "Penanda non-judol": "hukum",
+      "Koefisien (Neg)": "-0.8197"
+    },
+    {
+      "Peringkat": 7,
+      "Penanda judol": "live",
+      "Koefisien": "+1.6116",
+      "Penanda non-judol": "layanan",
+      "Koefisien (Neg)": "-0.7275"
+    },
+    {
+      "Peringkat": 8,
+      "Penanda judol": "rtp",
+      "Koefisien": "+1.5175",
+      "Penanda non-judol": "id",
+      "Koefisien (Neg)": "-0.7088"
+    },
+    {
+      "Peringkat": 9,
+      "Penanda judol": "gacor maxwin",
+      "Koefisien": "+1.4235",
+      "Penanda non-judol": "python",
+      "Koefisien (Neg)": "-0.7070"
+    },
+    {
+      "Peringkat": 10,
+      "Penanda judol": "rtp live",
+      "Koefisien": "+1.3824",
+      "Penanda non-judol": "bansos",
+      "Koefisien (Neg)": "-0.6722"
+    }
+  ],
+  "tabel_7": [
+    {
+      "Penyebab": "Teks OCR kosong atau sangat pendek",
+      "Jenis": "FN",
+      "Jumlah": 4,
+      "%": "28.6%"
+    },
+    {
+      "Penyebab": "Salah baca karakter pada kata kunci (typo/leet)",
+      "Jenis": "FN",
+      "Jumlah": 3,
+      "%": "21.4%"
+    },
+    {
+      "Penyebab": "Banner sah dengan kosakata ambigu (\"daftar\", \"bonus\")",
+      "Jenis": "FP",
+      "Jumlah": 3,
+      "%": "21.4%"
+    },
+    {
+      "Penyebab": "Gambar berisi teks sangat dekoratif / font kaligrafi",
+      "Jenis": "FN",
+      "Jumlah": 2,
+      "%": "14.3%"
+    },
+    {
+      "Penyebab": "Label tidak akurat / konten abu-abu (gaming tournament)",
+      "Jenis": "FP/FN",
+      "Jumlah": 2,
+      "%": "14.3%"
+    },
+    {
+      "Penyebab": "Total Kesalahan Teridentifikasi",
+      "Jenis": "Semua",
+      "Jumlah": 14,
+      "%": "100.0%"
+    }
+  ]
+}

@@ -501,7 +501,136 @@
         z-index: 0;
       }
 
+      html, body {
+        overflow-x: hidden;
+        width: 100%;
+        max-width: 100vw;
+      }
+
       main, nav, footer { position: relative; z-index: 1; }
+
+      /* ===== MOBILE-FRIENDLY RESPONSIVE ENHANCEMENTS ===== */
+      @media (max-width: 640px) {
+        nav {
+          padding: 0 16px;
+          height: 60px;
+        }
+
+        .nav-divider,
+        .nav-tag {
+          display: none;
+        }
+
+        .nav-brand-name {
+          font-size: 17px;
+        }
+
+        .nav-brand-sub {
+          font-size: 10px;
+        }
+
+        main {
+          padding: 32px 14px 60px;
+        }
+
+        .status-badge {
+          font-size: 11px;
+          padding: 5px 12px;
+          margin-bottom: 24px;
+        }
+
+        .hero-text {
+          margin-bottom: 30px;
+        }
+
+        .hero-eyebrow {
+          font-size: 11px;
+          letter-spacing: 1px;
+          margin-bottom: 12px;
+        }
+
+        h1 {
+          font-size: 28px !important;
+          letter-spacing: -0.5px;
+          line-height: 1.2;
+          margin-bottom: 14px;
+        }
+
+        .hero-sub {
+          font-size: 14px;
+          line-height: 1.5;
+        }
+
+        .form-card {
+          padding: 20px 14px;
+          margin-bottom: 36px;
+          border-radius: 14px;
+        }
+
+        .form-row {
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        .form-input {
+          width: 100%;
+          font-size: 14px;
+          padding: 12px 14px;
+          min-height: 46px;
+        }
+
+        .btn-primary {
+          width: 100%;
+          justify-content: center;
+          padding: 12px 16px;
+          min-height: 46px;
+          font-size: 14px;
+        }
+
+        .form-hints {
+          gap: 10px 16px;
+          justify-content: flex-start;
+        }
+
+        .features-grid {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+
+        .feature-card {
+          padding: 18px 16px;
+        }
+
+        .divider-rule {
+          margin: 36px 0 0;
+        }
+
+        .trust-section {
+          margin-top: 24px;
+        }
+
+        .trust-badges {
+          gap: 8px;
+        }
+
+        .trust-badge {
+          font-size: 11px;
+          padding: 6px 10px;
+        }
+
+        footer {
+          padding: 20px 16px;
+          flex-direction: column;
+          text-align: center;
+          gap: 12px;
+          align-items: center;
+        }
+
+        .footer-right {
+          justify-content: center;
+          gap: 16px;
+        }
+      }
     </style>
     <script>
       window.addEventListener('load', () => {
@@ -588,6 +717,31 @@
             </button>
           </div>
         </form>
+
+        <!-- Atau Periksa File Banner -->
+        <div style="display:flex;align-items:center;gap:12px;margin:22px 0 16px;">
+          <div style="flex:1;height:1px;background:var(--border);"></div>
+          <span style="font-size:11px;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.5px;">Atau Periksa File Banner (Roboflow + OCR)</span>
+          <div style="flex:1;height:1px;background:var(--border);"></div>
+        </div>
+
+        <form action="/check-image" method="POST" enctype="multipart/form-data">
+          <div class="form-row">
+            <input
+              type="file"
+              name="image"
+              accept="image/*"
+              required
+              class="form-input"
+              style="padding:9px 12px;cursor:pointer;font-family:'DM Sans',sans-serif;"
+            />
+            <button type="submit" class="btn-primary" style="background:var(--navy);">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Scan Banner
+            </button>
+          </div>
+        </form>
+
         <div class="form-hints">
           <span class="hint-item">
             <span class="hint-icon">
