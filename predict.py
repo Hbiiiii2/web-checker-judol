@@ -25,14 +25,34 @@ except ImportError as exc:
     visual_detector = None
     _visual_import_error = str(exc)
 
+def open_annotated_image(image_path: str):
+    """Membuka gambar anotasi Roboflow secara otomatis di default image viewer OS."""
+    if not image_path or not os.path.exists(image_path):
+        return
+    try:
+        import platform
+        import subprocess
+        abs_path = os.path.abspath(image_path)
+        system_name = platform.system()
+        if system_name == "Windows":
+            os.startfile(abs_path)
+        elif system_name == "Darwin":
+            subprocess.Popen(["open", abs_path])
+        else:
+            subprocess.Popen(["xdg-open", abs_path])
+        print("   * [AUTO-OPEN] Gambar anotasi Roboflow otomatis dibuka di viewer!")
+    except Exception as exc:
+        print(f"   * [AUTO-OPEN] Gagal membuka gambar otomatis: {exc}")
+
 # ============================================
 # CONFIGURATION
 # ============================================
 
-ML_DIR = "ML"
-MODEL_PATH = os.path.join(ML_DIR, "model.pkl") if os.path.exists(os.path.join(ML_DIR, "model.pkl")) else "model.pkl"
-TFIDF_PATH = os.path.join(ML_DIR, "tfidf.pkl") if os.path.exists(os.path.join(ML_DIR, "tfidf.pkl")) else "tfidf.pkl"
-SCALER_PATH = os.path.join(ML_DIR, "scaler.pkl") if os.path.exists(os.path.join(ML_DIR, "scaler.pkl")) else "scaler.pkl"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ML_DIR = os.path.join(BASE_DIR, "ML")
+MODEL_PATH = os.path.join(ML_DIR, "model.pkl") if os.path.exists(os.path.join(ML_DIR, "model.pkl")) else os.path.join(BASE_DIR, "model.pkl")
+TFIDF_PATH = os.path.join(ML_DIR, "tfidf.pkl") if os.path.exists(os.path.join(ML_DIR, "tfidf.pkl")) else os.path.join(BASE_DIR, "tfidf.pkl")
+SCALER_PATH = os.path.join(ML_DIR, "scaler.pkl") if os.path.exists(os.path.join(ML_DIR, "scaler.pkl")) else os.path.join(BASE_DIR, "scaler.pkl")
 
 JUDOL_KEYWORDS = [
     "slot", "gacor", "maxwin", "jackpot", "togel", "toto",
@@ -364,16 +384,24 @@ def predict_single(
     model = None,
     vectorizer = None,
     scaler = None,
-    auto_fetch: bool = True
+    auto_fetch: bool = True,
+    auto_open: bool = True,
+    visual_result: dict = None
 ) -> dict:
     """Prediksi satu URL atau gambar banner dan tampilkan hasilnya secara terstruktur."""
+    if model is None or vectorizer is None or scaler is None:
+        m, v, s = load_models()
+        model = model or m
+        vectorizer = vectorizer or v
+        scaler = scaler or s
+
     is_image_file = os.path.exists(url) or any(url.lower().endswith(ext) for ext in ('.png', '.jpg', '.jpeg', '.webp'))
 
-    vis_res = {}
+    vis_res = visual_result or {}
     ocr_text = ""
     roboflow_info = {}
 
-    if visual_detector:
+    if visual_detector and visual_result is None:
         if is_image_file:
             print(f"\n  [VISUAL] Memeriksa file gambar/banner: {url} ...", flush=True)
             vis_res = visual_detector.analyze_target_visual_and_ocr(image_path=url)
@@ -385,9 +413,10 @@ def predict_single(
             print(f"\n  [VISUAL] Menangkap screenshot & menjalankan Roboflow Workflow: {url} ...", flush=True)
             vis_res = visual_detector.analyze_target_visual_and_ocr(url=url)
 
+    if vis_res:
         ocr_text = vis_res.get("ocr", {}).get("ocr_combined_text", "")
         roboflow_info = vis_res.get("roboflow", {})
-        if ocr_text:
+        if ocr_text and "banner_ocr" not in triggered_signals:
             triggered_signals = f"{triggered_signals} banner_ocr: {ocr_text}".strip()
 
     # Auto fetch jika metadata kosong dan target berupa URL web
@@ -477,8 +506,11 @@ def predict_single(
             if rf.get("predictions"):
                 pred_strs = [f"{p['class']} ({p['confidence']*100:.1f}%)" for p in rf['predictions'][:3]]
                 print(f"   * Klasifikasi Banner  : {', '.join(pred_strs)}")
-            if rf.get("annotated_image_path"):
-                print(f"   * Gambar Anotasi BBox : {rf['annotated_image_path']}")
+            annotated_path = rf.get("annotated_image_path")
+            if annotated_path:
+                print(f"   * Gambar Anotasi BBox : {annotated_path}")
+                if auto_open and os.path.exists(annotated_path):
+                    open_annotated_image(annotated_path)
         
         ocr_kws = ocr.get("ocr_keywords_found", [])
         if ocr_kws:
@@ -517,7 +549,7 @@ def predict_single(
 # INTERACTIVE MODE
 # ============================================
 
-def interactive_loop(model, vectorizer, scaler):
+def interactive_loop(model, vectorizer, scaler, auto_open: bool = True):
     print("\n" + "=" * 60)
     print("         MODE TEST INTERAKTIF (MASUKKAN URL / GAMBAR)       ")
     print("=" * 60)
@@ -542,7 +574,8 @@ def interactive_loop(model, vectorizer, scaler):
             model=model,
             vectorizer=vectorizer,
             scaler=scaler,
-            auto_fetch=True
+            auto_fetch=True,
+            auto_open=auto_open
         )
 
 # ============================================
@@ -557,9 +590,11 @@ def main():
     parser.add_argument("--meta", "-m", type=str, default="", help="Meta description manual (opsional)")
     parser.add_argument("--signals", "-s", type=str, default="", help="Keywords sinyal manual (opsional)")
     parser.add_argument("--no-scrape", action="store_true", help="Jangan auto-fetch ke internet")
+    parser.add_argument("--no-open", action="store_true", help="Jangan otomatis membuka gambar anotasi Roboflow")
     args = parser.parse_args()
 
     model, vectorizer, scaler = load_models()
+    auto_open = not args.no_open
 
     if args.image:
         predict_single(
@@ -568,7 +603,8 @@ def main():
             model=model,
             vectorizer=vectorizer,
             scaler=scaler,
-            auto_fetch=False
+            auto_fetch=False,
+            auto_open=auto_open
         )
     elif args.url:
         predict_single(
@@ -579,10 +615,11 @@ def main():
             model=model,
             vectorizer=vectorizer,
             scaler=scaler,
-            auto_fetch=not args.no_scrape
+            auto_fetch=not args.no_scrape,
+            auto_open=auto_open
         )
     else:
-        interactive_loop(model, vectorizer, scaler)
+        interactive_loop(model, vectorizer, scaler, auto_open=auto_open)
 
 
 if __name__ == "__main__":

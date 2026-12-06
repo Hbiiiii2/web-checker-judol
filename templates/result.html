@@ -363,6 +363,17 @@
       .kpi-bar-red    { background: var(--danger); }
       .kpi-bar-orange { background: var(--warning); }
       .kpi-bar-green  { background: var(--success); }
+      .kpi-bar-gold   { background: var(--gold); }
+      .kpi-bar-blue   { background: var(--navy); }
+
+      .kpi-value.gold { color: var(--gold); }
+      .kpi-value.blue { color: var(--navy); }
+
+      .prog-fill-red   { background: var(--danger) !important; }
+      .prog-fill-green { background: var(--success) !important; }
+
+      .feat-val.red   { color: var(--danger); font-weight: 700; }
+      .feat-val.green { color: var(--success); font-weight: 700; }
 
       .kpi-label {
         font-size: 11px;
@@ -1311,11 +1322,14 @@
           </span>
           <span class="meta-chip">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            AI-Powered Detection
+            Pipeline ML + Multimodal
+          </span>
+          <span class="meta-chip" style="background:{% if result.ml_label in ['malicious', 'judol'] %}rgba(239,68,68,0.25){% else %}rgba(16,185,129,0.25){% endif %};color:#fff;font-weight:700;">
+            Prediksi: {% if result.ml_label in ['malicious', 'judol'] %}[ ! ] JUDI ONLINE / MALICIOUS{% elif result.ml_label == 'safe' %}[ V ] SAFE / AMAN{% else %}UNKNOWN{% endif %}
           </span>
           <span class="meta-chip">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            Risk Score: {{ result.risk_score }}/100
+            Confidence: {{ "%.2f" | format(result.ml_confidence * 100) }}%
           </span>
         </div>
       </div>
@@ -1340,7 +1354,7 @@
       </div>
 
       <!-- 2. STATUS BANNER -->
-      {% if result.ml_label == 'malicious' %}
+      {% if result.ml_label in ['malicious', 'judol'] %}
         <div class="status-banner malicious">
           <div class="status-icon-wrap malicious">
             <svg viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1350,11 +1364,11 @@
             </svg>
           </div>
           <div class="status-content">
-            <div class="status-label">Status Keamanan Website</div>
-            <div class="status-title malicious">BERBAHAYA — URL Terdeteksi Malicious / Judol</div>
-            <div class="status-sub">Website ini terdeteksi sebagai berbahaya. Hindari mengakses atau mempercayai kontennya.</div>
+            <div class="status-label">Status Analisis Keamanan (Model ML & Roboflow)</div>
+            <div class="status-title malicious">[ ! ] JUDI ONLINE / MALICIOUS</div>
+            <div class="status-sub">Target terdeteksi sebagai situs judi online / konten promosi perjudian dengan confidence <strong>{{ "%.2f" | format(result.ml_confidence * 100) }}%</strong>.</div>
           </div>
-          <span class="status-badge-pill malicious">HIGH RISK</span>
+          <span class="status-badge-pill malicious">JUDOL / HIGH RISK</span>
         </div>
       {% elif result.ml_label == 'safe' %}
         <div class="status-banner safe">
@@ -1365,11 +1379,11 @@
             </svg>
           </div>
           <div class="status-content">
-            <div class="status-label">Status Keamanan Website</div>
-            <div class="status-title safe">AMAN — Tidak Ada Ancaman Terdeteksi</div>
-            <div class="status-sub">Website ini tidak menunjukkan tanda-tanda berbahaya berdasarkan analisis AI.</div>
+            <div class="status-label">Status Analisis Keamanan (Model ML & Roboflow)</div>
+            <div class="status-title safe">[ V ] SAFE / AMAN</div>
+            <div class="status-sub">Target terklasifikasi bersih dari indikasi judi online dengan confidence <strong>{{ "%.2f" | format(result.ml_confidence * 100) }}%</strong>.</div>
           </div>
-          <span class="status-badge-pill safe">SAFE</span>
+          <span class="status-badge-pill safe">SAFE / AMAN</span>
         </div>
       {% else %}
         <div class="status-banner unknown">
@@ -1381,43 +1395,55 @@
             </svg>
           </div>
           <div class="status-content">
-            <div class="status-label">Status Keamanan Website</div>
-            <div class="status-title unknown">WASPADA — Status Tidak Dapat Dipastikan</div>
-            <div class="status-sub">Analisis tidak memberikan hasil konklusif. Disarankan untuk berhati-hati.</div>
+            <div class="status-label">Status Analisis Keamanan</div>
+            <div class="status-title unknown">WASPADA — Status Tidak Konklusif</div>
+            <div class="status-sub">Hasil analisis tidak memberikan bukti konklusif. Disarankan untuk berhati-hati.</div>
           </div>
           <span class="status-badge-pill unknown">UNKNOWN</span>
         </div>
       {% endif %}
 
-      <!-- 3. KPI CARDS -->
+      <!-- 3. KPI CARDS (SINKRON DENGAN PREDICT.PY) -->
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-bar kpi-bar-red"></div>
-          <div class="kpi-label">Tingkat Ancaman</div>
-          <div class="kpi-value {% if result.ml_label == 'malicious' %}red{% elif result.ml_label == 'safe' %}green{% else %}orange{% endif %}">
-            {% if result.ml_label == 'malicious' %}TINGGI{% elif result.ml_label == 'safe' %}RENDAH{% else %}MEDIUM{% endif %}
+          <div class="kpi-bar {% if result.ml_label in ['malicious', 'judol'] %}kpi-bar-red{% elif result.ml_label == 'safe' %}kpi-bar-green{% else %}kpi-bar-orange{% endif %}"></div>
+          <div class="kpi-label">Hasil Prediksi Utama</div>
+          <div class="kpi-value {% if result.ml_label in ['malicious', 'judol'] %}red{% elif result.ml_label == 'safe' %}green{% else %}orange{% endif %}" style="font-size:32px;">
+            {% if result.ml_label in ['malicious', 'judol'] %}JUDOL{% elif result.ml_label == 'safe' %}SAFE{% else %}UNKNOWN{% endif %}
           </div>
           <div class="kpi-desc">
-            {% if result.ml_label == 'malicious' %}Website terdeteksi berbahaya{% elif result.ml_label == 'safe' %}Aman dari ancaman umum{% else %}Tidak dapat dikonfirmasi{% endif %}
+            {% if result.ml_label in ['malicious', 'judol'] %}[ ! ] Terdeteksi Judi Online / Malicious{% elif result.ml_label == 'safe' %}[ V ] Aman dari Indikasi Judol{% else %}Status Tidak Konklusif{% endif %}
           </div>
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-bar kpi-bar-orange"></div>
-          <div class="kpi-label">Kerentanan Ditemukan</div>
-          <div class="kpi-value orange" id="vulnCount" data-value="{{ result.vulnerabilities|length }}">0</div>
-          <div class="kpi-desc">Celah keamanan dari sinyal ML</div>
+          <div class="kpi-bar kpi-bar-gold"></div>
+          <div class="kpi-label">Model Confidence (Akurasi)</div>
+          <div class="kpi-value gold">{{ "%.2f" | format(result.ml_confidence * 100) }}%</div>
+          <div class="kpi-desc">Tingkat keyakinan klasifikasi AI</div>
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-bar kpi-bar-green"></div>
-          <div class="kpi-label">URL Anomali</div>
-          <div class="kpi-value red" id="anomalyCount" data-value="{{ result.anomalies|length }}">0</div>
-          <div class="kpi-desc">Link mencurigakan dari pola URL</div>
+          <div class="kpi-bar {% if result.roboflow.gambling_detected or (result.ocr and result.ocr.has_judol) %}kpi-bar-red{% else %}kpi-bar-green{% endif %}"></div>
+          <div class="kpi-label">Deteksi Visual & OCR Banner</div>
+          <div class="kpi-value {% if result.roboflow.gambling_detected or (result.ocr and result.ocr.has_judol) %}red{% else %}green{% endif %}" style="font-size:32px;">
+            {% if result.roboflow.gambling_detected or (result.ocr and result.ocr.has_judol) %}
+              {{ result.roboflow.ad_count if result.roboflow.ad_count > 0 else 1 }} BANNER
+            {% else %}
+              BERSIH
+            {% endif %}
+          </div>
+          <div class="kpi-desc">
+            {% if result.roboflow.gambling_detected or (result.ocr and result.ocr.has_judol) %}
+              Ditemukan visual banner promosi judol
+            {% else %}
+              Tidak ada visual banner judol terdeteksi
+            {% endif %}
+          </div>
         </div>
       </div>
 
-      <!-- 4. ML ANALYSIS -->
+      <!-- 4. ML ANALYSIS (FORMAT IDENTIK PREDICT.PY) -->
       <div class="ml-section">
         <div class="card" style="margin-bottom:24px;">
           <div class="section-header">
@@ -1427,7 +1453,7 @@
                   <path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/>
                 </svg>
               </div>
-              AI Security Analysis (ML Model)
+              AI Security Analysis (Model ML & Roboflow Multimodal)
             </div>
           </div>
 
@@ -1435,21 +1461,21 @@
             <!-- Prediction -->
             <div class="sub-card">
               <div class="sub-label">Prediksi Keamanan</div>
-              {% if result.ml_label == 'malicious' %}
-                <div class="verdict-label malicious">⚠ MALICIOUS</div>
-                <div class="verdict-sub">URL terdeteksi berbahaya / judol</div>
+              {% if result.ml_label in ['malicious', 'judol'] %}
+                <div class="verdict-label malicious">⚠ JUDI ONLINE / MALICIOUS</div>
+                <div class="verdict-sub">Target terdeteksi sebagai konten perjudian</div>
               {% elif result.ml_label == 'safe' %}
-                <div class="verdict-label safe">✓ SAFE</div>
-                <div class="verdict-sub">URL aman dan terpercaya</div>
+                <div class="verdict-label safe">✓ SAFE / AMAN</div>
+                <div class="verdict-sub">Target aman dan bersih dari judol</div>
               {% else %}
                 <div class="verdict-label unknown">? UNKNOWN</div>
-                <div class="verdict-sub">Tidak dapat ditentukan</div>
+                <div class="verdict-sub">Status tidak dapat ditentukan</div>
               {% endif %}
 
               <div style="margin-top:16px;">
                 <div class="conf-label">
                   <span>Confidence Level</span>
-                  <span class="conf-value">{{ "%.1f" | format(result.ml_confidence * 100) }}%</span>
+                  <span class="conf-value">{{ "%.2f" | format(result.ml_confidence * 100) }}%</span>
                 </div>
                 <div class="conf-bg">
                   <div class="conf-fill" style="width:{{ result.ml_confidence * 100 }}%"></div>
@@ -1459,15 +1485,23 @@
 
             <!-- Probability -->
             <div class="sub-card">
-              <div class="sub-label">Analisis Probabilitas</div>
+              <div class="sub-label">Probabilitas Tiap Kelas</div>
               {% for class_name, prob_value in result.ml_probabilities.items() %}
                 <div class="prog-row">
                   <div class="prog-header">
-                    <span class="prog-name">{{ class_name }}</span>
-                    <span class="prog-pct">{{ "%.1f" | format(prob_value * 100) }}%</span>
+                    <span class="prog-name">
+                      {% if class_name|lower == 'judol' %}
+                        [ ! ] JUDOL
+                      {% elif class_name|lower == 'safe' %}
+                        [ V ] SAFE
+                      {% else %}
+                        {{ class_name|upper }}
+                      {% endif %}
+                    </span>
+                    <span class="prog-pct">{{ "%.2f" | format(prob_value * 100) }}%</span>
                   </div>
                   <div class="prog-bg">
-                    <div class="prog-fill" style="width:{{ prob_value * 100 }}%"></div>
+                    <div class="prog-fill {% if class_name|lower == 'judol' %}prog-fill-red{% else %}prog-fill-green{% endif %}" style="width:{{ prob_value * 100 }}%"></div>
                   </div>
                 </div>
               {% endfor %}
@@ -1475,50 +1509,76 @@
 
             <!-- URL Metadata -->
             <div class="sub-card">
-              <div class="sub-label">URL Metadata</div>
+              <div class="sub-label">URL & Page Metadata</div>
               <div class="meta-row">
                 <div class="meta-key">Page Title</div>
                 <div class="meta-val {% if not result.title or result.title == '-' %}empty{% endif %}">
-                  {{ result.title if result.title and result.title != '-' else '(No title found)' }}
+                  {{ result.title if result.title and result.title != '-' else '(Tidak terdeteksi / kosong)' }}
                 </div>
               </div>
               <div class="meta-row">
                 <div class="meta-key">Meta Description</div>
                 <div class="meta-val {% if not result.meta_description or result.meta_description == '-' %}empty{% endif %}">
-                  {{ result.meta_description if result.meta_description and result.meta_description != '-' else '(No description)' }}
+                  {{ result.meta_description if result.meta_description and result.meta_description != '-' else '(Tidak terdeteksi / kosong)' }}
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Detected Features -->
+          <!-- Detected Features & Heuristics (Identik predict.py) -->
           {% if result.features %}
-          <div style="margin-top:16px;">
-            <div class="sub-label" style="margin-bottom:10px;">Detected Features</div>
-            <div class="features-grid-inner">
+          <div style="margin-top:20px;">
+            <div class="sub-label" style="margin-bottom:12px;">Indikator & Heuristik Utama (Sesuai Pipeline predict.py)</div>
+            <div class="features-grid-inner" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));">
               <div class="feat-item">
-                <div class="feat-key">Domain Entropy</div>
-                <div class="feat-val">{{ "%.3f" | format(result.features.domain_entropy) }}</div>
+                <div class="feat-key">Keyword Judol Hits</div>
+                <div class="feat-val {% if result.features.judol_hits_total > 0 %}red{% endif %}">
+                  {{ result.features.judol_hits_total }} kata
+                </div>
               </div>
               <div class="feat-item">
                 <div class="feat-key">Keyword Density</div>
-                <div class="feat-val">{{ "%.3f" | format(result.features.keyword_density) }}</div>
+                <div class="feat-val">{{ "%.4f" | format(result.features.keyword_density) }}</div>
               </div>
               <div class="feat-item">
-                <div class="feat-key">Judol Hits</div>
-                <div class="feat-val">{{ result.features.judol_hits_total }}</div>
+                <div class="feat-key">Domain Entropy</div>
+                <div class="feat-val">{{ "%.4f" | format(result.features.domain_entropy) }}</div>
               </div>
               <div class="feat-item">
                 <div class="feat-key">Suspicious TLD</div>
-                <div class="feat-val">{{ result.features.is_suspicious_tld }}</div>
+                <div class="feat-val {% if result.features.is_suspicious_tld %}red{% endif %}">
+                  {{ "YA" if result.features.is_suspicious_tld else "TIDAK" }}
+                </div>
               </div>
               <div class="feat-item">
-                <div class="feat-key">URL Length</div>
-                <div class="feat-val">{{ result.features.url_length }}</div>
+                <div class="feat-key">Suspicious Subdomain</div>
+                <div class="feat-val">{{ "%.2f" | format(result.features.suspicious_subdomain_score) }}</div>
               </div>
               <div class="feat-item">
-                <div class="feat-key">HTTPS</div>
-                <div class="feat-val">{{ "Yes" if result.features.https else "No" }}</div>
+                <div class="feat-key">Redirect Indicator</div>
+                <div class="feat-val">{{ "%.2f" | format(result.features.redirect_indicator_score) }}</div>
+              </div>
+              <div class="feat-item">
+                <div class="feat-key">Shadow Raw IP Host</div>
+                <div class="feat-val {% if result.features.is_raw_ip %}red{% endif %}">
+                  {{ "YA (Shadow Mirror)" if result.features.is_raw_ip else "TIDAK" }}
+                </div>
+              </div>
+              <div class="feat-item">
+                <div class="feat-key">Judol Ad Networks</div>
+                <div class="feat-val {% if result.features.ad_networks_found %}red{% endif %}">
+                  {{ result.features.ad_networks_found|join(', ') if result.features.ad_networks_found else "TIDAK" }}
+                </div>
+              </div>
+              <div class="feat-item">
+                <div class="feat-key">Piracy Ad Carrier</div>
+                <div class="feat-val {% if result.features.piracy_found %}red{% endif %}">
+                  {{ result.features.piracy_found|join(', ') if result.features.piracy_found else "TIDAK" }}
+                </div>
+              </div>
+              <div class="feat-item">
+                <div class="feat-key">Protokol HTTPS</div>
+                <div class="feat-val">{{ "YA" if result.features.https else "TIDAK" }}</div>
               </div>
             </div>
           </div>
@@ -1526,14 +1586,14 @@
 
           <!-- Detection Reasons -->
           <div style="margin-top:16px;">
-            <div class="sub-label" style="margin-bottom:8px;">Alasan Deteksi</div>
+            <div class="sub-label" style="margin-bottom:8px;">Alasan Deteksi & Sinyal Aktif</div>
             <div class="indicator-wrap">
               {% if result.analysis_indicators %}
                 {% for indicator in result.analysis_indicators %}
                   <span class="indicator-tag">{{ indicator }}</span>
                 {% endfor %}
               {% else %}
-                <span style="font-size:13px;color:var(--text-sec);">Tidak ada sinyal tambahan yang menonjol</span>
+                <span style="font-size:13px;color:var(--text-sec);">Tidak ada sinyal judol yang terdeteksi</span>
               {% endif %}
             </div>
           </div>
@@ -1890,6 +1950,10 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
           Export PDF Report
         </button>
+        <a href="/dossier?url={{ result.url | urlencode }}" class="btn-secondary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Buat Dossier 303
+        </a>
         <a href="/home" class="btn-secondary">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           Home

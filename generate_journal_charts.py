@@ -30,7 +30,7 @@ from text_preprocessor import clean_text_general, ALL_STOPWORDS
 PROJECT_FIG_DIR = os.path.join("reports", "figures")
 os.makedirs(PROJECT_FIG_DIR, exist_ok=True)
 
-CURR_CONV_ID = "5f35422b-f2fc-4161-b78e-ab23c096a5e8"
+CURR_CONV_ID = "8132c321-4343-45e1-a8f2-935fe9e59f93"
 ARTIFACT_DIR = os.path.join(r"C:\Users\bos\.gemini\antigravity\brain", CURR_CONV_ID)
 os.makedirs(ARTIFACT_DIR, exist_ok=True)
 
@@ -170,18 +170,18 @@ def generate_charts():
     # ----------------------------------------------------
     # GAMBAR 4: PERBANDINGAN STUDI ABLASI (BAR CHART)
     # ----------------------------------------------------
-    fig, ax = plt.subplots(figsize=(8, 4.5))
-    approaches = ["Rule-Based\nKeyword Matching\n(Baseline)", "Banner OCR\nText Only\n(TF-IDF + LR)", "Multimodal\nEarly Fusion\n(URL + OCR Banner)"]
-    f1_scores = [0.6364, 0.9706, 0.9836]
-    acc_scores = [0.6571, 0.9714, 0.9854]
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    approaches = ["Rule-Based\nKeyword Matching\n(Baseline B1)", "Banner OCR\nText Only\n(TF-IDF + LR B2)"]
+    acc_scores = [0.6571, 0.9714]
+    f1_scores = [0.6364, 0.9706]
 
     x = np.arange(len(approaches))
-    w = 0.35
+    w = 0.28
     b1 = ax.bar(x - w/2, acc_scores, w, label="Akurasi", color="#2b5c8f", edgecolor="black", linewidth=0.8)
     b2 = ax.bar(x + w/2, f1_scores, w, label="F1-Score", color="#e27c38", edgecolor="black", linewidth=0.8)
 
     ax.set_ylabel("Skor Evaluasi (0.0 - 1.0)")
-    ax.set_title("Perbandingan Kinerja Studi Ablasi: Baseline vs OCR vs Fusi Multimodal", pad=12, fontweight="bold")
+    ax.set_title("Perbandingan Kinerja Baseline Kata Kunci (B1) vs Model Banner OCR (B2)", pad=12, fontweight="bold")
     ax.set_xticks(x)
     ax.set_xticklabels(approaches, fontweight="bold")
     ax.set_ylim(0.4, 1.08)
@@ -190,10 +190,10 @@ def generate_charts():
 
     for b in b1:
         h = b.get_height()
-        ax.annotate(f"{h:.4f}", xy=(b.get_x() + b.get_width()/2, h), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9, fontweight="bold")
+        ax.annotate(f"{h:.4f}", xy=(b.get_x() + b.get_width()/2, h), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9.5, fontweight="bold")
     for b in b2:
         h = b.get_height()
-        ax.annotate(f"{h:.4f}", xy=(b.get_x() + b.get_width()/2, h), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9, fontweight="bold")
+        ax.annotate(f"{h:.4f}", xy=(b.get_x() + b.get_width()/2, h), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9.5, fontweight="bold")
 
     save_plot_dual(fig, "fig4_ablation_comparison.png")
 

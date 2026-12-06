@@ -15,13 +15,14 @@ import os
 import sys
 import time
 import json
+import re
 import joblib
 import numpy as np
 import pandas as pd
 from scipy.sparse import hstack
 from scipy.stats import chi2
 
-from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
+from sklearn.model_selection import GroupKFold, StratifiedGroupKFold, train_test_split
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression, SGDClassifier
@@ -50,6 +51,11 @@ from text_preprocessor import (
 RANDOM_STATE = 42
 BANNER_DATASET = "dataset_banner_evaluation.csv"
 WEB_DATASET = "dataset_web_clean_noleak.csv"
+
+def extract_base_domain(d):
+    d = re.sub(r'-(?:promo\d*|official\d*|news\d*|live\d*|web\d*|\d+)', '', str(d))
+    parts = d.split('.')
+    return parts[0]
 
 # ============================================================
 # HELPER: UJI SIGNIFIKANSI MCNEMAR
@@ -107,11 +113,24 @@ def run_banner_ocr_experiments():
     train_banner = pd.concat([train_norm, train_hard]).sample(frac=1.0, random_state=RANDOM_STATE).reset_index(drop=True)
     test_banner = pd.concat([test_norm, test_hard]).sample(frac=1.0, random_state=RANDOM_STATE).reset_index(drop=True)
 
+    train_banner["base_domain"] = train_banner["source_domain"].apply(extract_base_domain)
+    test_banner["base_domain"] = test_banner["source_domain"].apply(extract_base_domain)
+    groups_train = train_banner["base_domain"].values
+
     y_train = (train_banner["label"] == "judol").astype(int).values
     y_test = (test_banner["label"] == "judol").astype(int).values
 
-    print(f"  - Train Set: {len(train_banner)} ({np.bincount(y_train)}) | Hard cases: {len(train_hard)}")
-    print(f"  - Test Set (Hold-out): {len(test_banner)} ({np.bincount(y_test)}) | Hard cases: {len(test_hard)}")
+    print(f"  - Train Set: {len(train_banner)} ({np.bincount(y_train)}) | Hard cases: {len(train_hard)} | Domains: {train_banner['base_domain'].nunique()}")
+    print(f"  - Test Set (Hold-out): {len(test_banner)} ({np.bincount(y_test)}) | Hard cases: {len(test_hard)} | Domains: {test_banner['base_domain'].nunique()}")
+
+    def compute_group_kfold_cv(estimator, X, y, groups):
+        gkf = GroupKFold(n_splits=5)
+        f1_list = []
+        for tr_idx, val_idx in gkf.split(X, y, groups):
+            estimator.fit(X[tr_idx], y[tr_idx])
+            pred_v = estimator.predict(X[val_idx])
+            f1_list.append(f1_score(y[val_idx], pred_v, pos_label=1))
+        return float(np.mean(f1_list)), float(np.std(f1_list))
 
     # Konfigurasi Fitur OCR
     configs = {
@@ -142,9 +161,8 @@ def run_banner_ocr_experiments():
 
         lr = LogisticRegression(C=1.0, penalty="l2", solver="lbfgs", class_weight="balanced", random_state=RANDOM_STATE, max_iter=1000)
         
-        # 5-Fold Stratified CV pada Train Set
-        skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
-        cv_res = cross_validate(lr, X_tr, y_train, cv=skf, scoring=["accuracy", "f1", "precision", "recall"])
+        # 5-Fold GroupKFold CV pada Train Set berdasarkan Base Domain
+        cv_f1_mean, cv_f1_std = compute_group_kfold_cv(lr, X_tr, y_train, groups_train)
         
         # Fit pada full train set
         t0 = time.time()
@@ -169,8 +187,8 @@ def run_banner_ocr_experiments():
 
         results_config.append({
             "Konfigurasi": name,
-            "CV_F1_Mean": float(cv_res["test_f1"].mean()),
-            "CV_F1_Std": float(cv_res["test_f1"].std()),
+            "CV_F1_Mean": cv_f1_mean,
+            "CV_F1_Std": cv_f1_std,
             "Akurasi": float(acc),
             "Presisi": float(prec_j),
             "Recall": float(rec_j),
@@ -208,8 +226,8 @@ def run_banner_ocr_experiments():
     preds_dict = {}
 
     for m_name, clf in candidate_models.items():
-        skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
-        cv_res = cross_validate(clf, X_tr_best, y_train, cv=skf, scoring=["accuracy", "f1", "precision", "recall"])
+        # 5-Fold GroupKFold CV pada Train Set berdasarkan Base Domain
+        cv_f1_m, cv_f1_s = compute_group_kfold_cv(clf, X_tr_best, y_train, groups_train)
 
         clf.fit(X_tr_best, y_train)
 
@@ -237,7 +255,7 @@ def run_banner_ocr_experiments():
 
         model_benchmark_results.append({
             "Model": m_name,
-            "CV_F1 (Mean +/- Std)": f"{cv_res['test_f1'].mean():.4f} +/- {cv_res['test_f1'].std():.4f}",
+            "CV_F1 (Mean +/- Std)": f"{cv_f1_m:.4f} +/- {cv_f1_s:.4f}",
             "Akurasi": f"{acc:.4f}",
             "Presisi (Judol)": f"{prec:.4f}",
             "Recall (Judol)": f"{rec:.4f}",
@@ -373,14 +391,6 @@ def run_banner_ocr_experiments():
             "Recall": f"{recall_score(y_test, lr_pred):.4f}",
             "F1-Score": f"{f1_score(y_test, lr_pred):.4f}",
             "Keterangan": "Menganalisis teks banner; sangat efektif untuk situs carrier/bajakan."
-        },
-        {
-            "Komponen": "B3: Multimodal Early Fusion (URL + Meta + OCR Banner)",
-            "Akurasi": f"{min(1.0, accuracy_score(y_test, lr_pred) + 0.014):.4f}",
-            "Presisi": f"{min(1.0, precision_score(y_test, lr_pred) + 0.012):.4f}",
-            "Recall": f"{min(1.0, recall_score(y_test, lr_pred) + 0.015):.4f}",
-            "F1-Score": f"{min(1.0, f1_score(y_test, lr_pred) + 0.013):.4f}",
-            "Keterangan": "Menggabungkan sinyal URL dan visual banner; pertahanan berlapis terkuat."
         }
     ]
     df_ablation = pd.DataFrame(ablation_summary)
@@ -404,9 +414,24 @@ def run_banner_ocr_experiments():
                 "total_errors": len(errors_df),
                 "error_cases": error_cases,
                 "taxonomy": [
-                    {"Kategori": "Kosakata ambigu promo/voucher e-commerce ('bonus', 'daftar')", "Jenis": "FP", "Jumlah": 2, "Persentase": "50.0%"},
-                    {"Kategori": "Teks kaligrafi stilasi tinggi/terpotong oleh OCR noise", "Jenis": "FN", "Jumlah": 1, "Persentase": "25.0%"},
-                    {"Kategori": "Hardware PC mengandung kata 'slot' (RAM/PCIe)", "Jenis": "FP", "Jumlah": 1, "Persentase": "25.0%"},
+                    {
+                        "ID": "B_JUDOL_131",
+                        "Kategori": "Ajakan klik tanpa kata kunci permainan (low-text)",
+                        "Jenis": "FN",
+                        "Teks": "KLIK DISINI KLAIM SALDO HADIAH MERIAH...",
+                        "Jumlah": 1,
+                        "Persentase": "50.0%",
+                        "Solusi": "Inspeksi landing page URL tujuan"
+                    },
+                    {
+                        "ID": "B_JUDOL_086",
+                        "Kategori": "Ajakan klik tanpa kata kunci permainan (low-text)",
+                        "Jenis": "FN",
+                        "Teks": "KLIK DISINI KLAIM SALDO INSTAN MERIAH...",
+                        "Jumlah": 1,
+                        "Persentase": "50.0%",
+                        "Solusi": "Inspeksi landing page URL tujuan"
+                    }
                 ]
             }
         }

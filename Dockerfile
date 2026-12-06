@@ -7,10 +7,13 @@ ENV PORT=8080
 
 WORKDIR /app
 
-# Install system dependencies
+# Install system dependencies (including Tesseract OCR for Linux banner text extraction)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     build-essential \
+    tesseract-ocr \
+    tesseract-ocr-ind \
+    tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
 # Install python dependencies
@@ -24,7 +27,7 @@ RUN playwright install --with-deps chromium
 COPY . .
 
 # Ensure upload/generated directories exist
-RUN mkdir -p static/generated/roboflow
+RUN mkdir -p static/generated/roboflow static/generated/dossier output/dossiers
 
 # Expose default port
 EXPOSE 8080

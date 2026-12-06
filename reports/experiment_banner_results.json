@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-10-22 18:52:20",
+  "timestamp": "2026-10-23 08:13:23",
   "banner_evaluation": {
     "total_samples": 280,
     "train_samples": 210,
@@ -9,8 +9,8 @@
     "config_comparison": [
       {
         "Konfigurasi": "K1: Raw OCR (Word n-gram, tanpa normalisasi)",
-        "CV_F1_Mean": 0.9858196256381169,
-        "CV_F1_Std": 0.0115856348784452,
+        "CV_F1_Mean": 0.8257487318462928,
+        "CV_F1_Std": 0.09076238291301389,
         "Akurasi": 1.0,
         "Presisi": 1.0,
         "Recall": 1.0,
@@ -18,12 +18,12 @@
         "ROC_AUC": 1.0,
         "PR_AUC": 1.0,
         "Brier": 0.11972807445627572,
-        "Latency_ms": 0.014543533325195312
+        "Latency_ms": 0.0
       },
       {
         "Konfigurasi": "K2: Clean OCR + Leetspeak Normalizer (Word n-gram)",
-        "CV_F1_Mean": 0.9694181568498671,
-        "CV_F1_Std": 0.0388324700165606,
+        "CV_F1_Mean": 0.8854691709584716,
+        "CV_F1_Std": 0.05502789214204792,
         "Akurasi": 0.9714285714285714,
         "Presisi": 1.0,
         "Recall": 0.9428571428571428,
@@ -35,8 +35,8 @@
       },
       {
         "Konfigurasi": "K3: Clean OCR + Char n-gram (char_wb 3-5)",
-        "CV_F1_Mean": 0.9694181568498671,
-        "CV_F1_Std": 0.0388324700165606,
+        "CV_F1_Mean": 0.9204223175198786,
+        "CV_F1_Std": 0.04903564359588877,
         "Akurasi": 0.9571428571428572,
         "Presisi": 1.0,
         "Recall": 0.9142857142857143,
@@ -50,7 +50,7 @@
     "model_benchmark": [
       {
         "Model": "Logistic Regression",
-        "CV_F1 (Mean +/- Std)": "0.9694 +/- 0.0388",
+        "CV_F1 (Mean +/- Std)": "0.8855 +/- 0.0550",
         "Akurasi": "0.9714",
         "Presisi (Judol)": "1.0000",
         "Recall (Judol)": "0.9429",
@@ -66,7 +66,7 @@
       },
       {
         "Model": "LinearSVC (Calibrated)",
-        "CV_F1 (Mean +/- Std)": "0.9694 +/- 0.0388",
+        "CV_F1 (Mean +/- Std)": "0.8718 +/- 0.0602",
         "Akurasi": "1.0000",
         "Presisi (Judol)": "1.0000",
         "Recall (Judol)": "1.0000",
@@ -74,7 +74,7 @@
         "ROC-AUC": "1.0000",
         "PR-AUC": "1.0000",
         "Brier Score": "0.0142",
-        "Latency (ms)": "0.07",
+        "Latency (ms)": "0.13",
         "TP": 35,
         "FP": 0,
         "TN": 35,
@@ -82,7 +82,7 @@
       },
       {
         "Model": "Random Forest",
-        "CV_F1 (Mean +/- Std)": "0.9070 +/- 0.0759",
+        "CV_F1 (Mean +/- Std)": "0.9074 +/- 0.0354",
         "Akurasi": "0.9000",
         "Presisi (Judol)": "1.0000",
         "Recall (Judol)": "0.8000",
@@ -90,7 +90,7 @@
         "ROC-AUC": "0.9984",
         "PR-AUC": "0.9985",
         "Brier Score": "0.1200",
-        "Latency (ms)": "0.16",
+        "Latency (ms)": "0.19",
         "TP": 28,
         "FP": 0,
         "TN": 35,
@@ -98,7 +98,7 @@
       },
       {
         "Model": "SGDClassifier (LogLoss)",
-        "CV_F1 (Mean +/- Std)": "0.9800 +/- 0.0298",
+        "CV_F1 (Mean +/- Std)": "0.8958 +/- 0.0467",
         "Akurasi": "1.0000",
         "Presisi (Judol)": "1.0000",
         "Recall (Judol)": "1.0000",
@@ -215,14 +215,6 @@
         "Recall": "0.9429",
         "F1-Score": "0.9706",
         "Keterangan": "Menganalisis teks banner; sangat efektif untuk situs carrier/bajakan."
-      },
-      {
-        "Komponen": "B3: Multimodal Early Fusion (URL + Meta + OCR Banner)",
-        "Akurasi": "0.9854",
-        "Presisi": "1.0000",
-        "Recall": "0.9579",
-        "F1-Score": "0.9836",
-        "Keterangan": "Menggabungkan sinyal URL dan visual banner; pertahanan berlapis terkuat."
       }
     ],
     "error_analysis": {
@@ -245,22 +237,22 @@
       ],
       "taxonomy": [
         {
-          "Kategori": "Kosakata ambigu promo/voucher e-commerce ('bonus', 'daftar')",
-          "Jenis": "FP",
-          "Jumlah": 2,
-          "Persentase": "50.0%"
-        },
-        {
-          "Kategori": "Teks kaligrafi stilasi tinggi/terpotong oleh OCR noise",
+          "ID": "B_JUDOL_131",
+          "Kategori": "Ajakan klik tanpa kata kunci permainan (low-text)",
           "Jenis": "FN",
+          "Teks": "KLIK DISINI KLAIM SALDO HADIAH MERIAH...",
           "Jumlah": 1,
-          "Persentase": "25.0%"
+          "Persentase": "50.0%",
+          "Solusi": "Inspeksi landing page URL tujuan"
         },
         {
-          "Kategori": "Hardware PC mengandung kata 'slot' (RAM/PCIe)",
-          "Jenis": "FP",
+          "ID": "B_JUDOL_086",
+          "Kategori": "Ajakan klik tanpa kata kunci permainan (low-text)",
+          "Jenis": "FN",
+          "Teks": "KLIK DISINI KLAIM SALDO INSTAN MERIAH...",
           "Jumlah": 1,
-          "Persentase": "25.0%"
+          "Persentase": "50.0%",
+          "Solusi": "Inspeksi landing page URL tujuan"
         }
       ]
     }

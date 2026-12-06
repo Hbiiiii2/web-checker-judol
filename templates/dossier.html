@@ -1,0 +1,2144 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hackathon 303 Dossier &amp; Auto-Reporting — Jagantara.AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --navy: #0A1F38;
+      --navy-mid: #102A47;
+      --gold: #D89B2B;
+      --gold-light: #E6B14A;
+      --bg: #F5F7FA;
+      --card: #FFFFFF;
+      --border: #E5EAF0;
+      --text-pri: #111827;
+      --text-sec: #6B7280;
+      --success: #10B981;
+      --warning: #F59E0B;
+      --danger: #EF4444;
+      --shadow-sm: 0 1px 3px rgba(10,31,56,0.06), 0 1px 2px rgba(10,31,56,0.04);
+      --shadow-md: 0 6px 20px rgba(10,31,56,0.08), 0 2px 6px rgba(10,31,56,0.05);
+    }
+
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text-pri);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* NAV */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: var(--navy);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .nav-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .nav-brand {
+      display: flex; align-items: center; gap: 10px;
+      text-decoration: none; color: #fff; font-weight: 700; font-size: 18px;
+    }
+    .nav-brand span { color: var(--gold); }
+    .nav-mark {
+      width: 34px; height: 34px; border-radius: 9px; background: var(--gold);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .nav-mark svg { width: 18px; height: 18px; fill: #fff; }
+    .nav-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn-nav {
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.14);
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-nav:hover { background: rgba(255,255,255,0.18); }
+
+    .score-pill {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: #fff;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .score-pill strong { color: var(--gold-light); font-family: 'DM Mono', monospace; font-size: 13px; }
+    .score-pill.capped strong { color: #34D399; }
+
+    main {
+      max-width: 1200px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 24px 18px 72px;
+      flex: 1;
+    }
+
+    /* RESTORE BANNER */
+    .restore-banner {
+      display: none;
+      background: #FFFBEB;
+      border: 1px solid #FCD34D;
+      color: #92400E;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+    .restore-banner.show { display: flex; }
+
+    /* HEADER */
+    .page-header { margin-bottom: 18px; }
+    .page-header h1 { font-size: 25px; color: var(--navy); letter-spacing: -0.4px; margin-bottom: 5px; }
+    .page-header p { color: var(--text-sec); font-size: 13.5px; line-height: 1.5; }
+
+    /* STEPPER */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 820px) { .stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .step-item {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      font-family: inherit;
+    }
+    .step-item:hover { border-color: var(--gold); }
+    .step-item.active {
+      border-color: var(--navy);
+      background: var(--navy);
+      color: #fff;
+      box-shadow: var(--shadow-md);
+    }
+    .step-num {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--bg); color: var(--navy);
+      font-weight: 700; font-size: 13px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .step-item.active .step-num { background: var(--gold); color: #fff; }
+    .step-label { font-size: 12.5px; font-weight: 700; line-height: 1.25; }
+    .step-sub { font-size: 11px; opacity: 0.72; margin-top: 2px; }
+
+    .step-panel { display: none; }
+    .step-panel.active { display: block; }
+
+    /* CARDS & FORMS */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+    .card-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .section-divider {
+      border-top: 1px solid var(--border);
+      margin: 16px 0;
+      padding-top: 14px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 820px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+    .field-group { display: flex; flex-direction: column; gap: 5px; }
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-sec);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .req { color: var(--danger); font-weight: 700; }
+    .field-hint { font-size: 11px; color: var(--text-sec); }
+    .field-error { font-size: 11px; color: var(--danger); display: none; }
+    .field-group.invalid input, .field-group.invalid textarea { border-color: var(--danger); background: #FEF2F2; }
+    .field-group.invalid .field-error { display: block; }
+
+    .input-row { display: flex; gap: 6px; align-items: stretch; }
+    .input-row input { flex: 1; }
+
+    input[type="text"], input[type="number"], input[type="email"], input[type="url"], textarea, select {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8.5px 11px;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text-pri);
+      background: #fff;
+    }
+    textarea { min-height: 80px; resize: vertical; }
+    input:focus, textarea:focus, select:focus {
+      outline: 2px solid rgba(216,155,43,0.32);
+      border-color: var(--gold);
+    }
+    .mono { font-family: 'DM Mono', monospace; font-size: 12px; }
+
+    /* BUTTONS */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: none; border-radius: 9px; padding: 9.5px 15px;
+      font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+      text-decoration: none; transition: opacity 0.15s, transform 0.12s;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--gold); color: #fff; }
+    .btn-navy { background: var(--navy); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-outline { background: #fff; color: var(--navy); border: 1px solid var(--border); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; }
+    .btn-danger { background: #FEE2E2; color: #B91C1C; }
+
+    .wizard-nav {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-top: 14px;
+    }
+
+    /* SUB-TABS */
+    .tabs {
+      display: flex; gap: 8px; flex-wrap: wrap;
+      margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px;
+    }
+    .tab-btn {
+      background: var(--bg); color: var(--text-sec); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7.5px 12px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-family: inherit;
+    }
+    .tab-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .tab-pill {
+      font-size: 10.5px; padding: 1px 6px; border-radius: 999px;
+      background: rgba(15,23,42,0.08); font-family: 'DM Mono', monospace;
+    }
+    .tab-btn.active .tab-pill { background: rgba(255,255,255,0.2); color: #fff; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* CLAIMS */
+    .claims-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 10px;
+    }
+    .claim-box {
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      display: flex; align-items: flex-start; gap: 10px; cursor: pointer; background: #FAFBFC;
+    }
+    .claim-box.checked { border-color: var(--gold); background: #FFFBEB; }
+    .claim-meta { flex: 1; }
+    .claim-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; }
+    .claim-pts { background: var(--navy); color: #fff; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-family: 'DM Mono', monospace; }
+    .claim-desc { font-size: 11.5px; color: var(--text-sec); margin-top: 3px; }
+    .claim-badge {
+      display: inline-block; margin-top: 5px; font-size: 10.5px; font-weight: 600;
+      padding: 2px 7px; border-radius: 999px;
+    }
+    .claim-badge.ready { background: #D1FAE5; color: #065F46; }
+    .claim-badge.warn { background: #FEF3C7; color: #92400E; }
+
+    /* TABLES */
+    table.edit-table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 12.5px; }
+    table.edit-table th, table.edit-table td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: middle; }
+    table.edit-table th { background: #F8FAFC; font-weight: 600; color: var(--navy); }
+
+    /* DROPZONE */
+    .dropzone {
+      border: 1.5px dashed #94A3B8;
+      border-radius: 10px;
+      padding: 14px;
+      background: #F8FAFC;
+      margin-top: 12px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone.dragover { border-color: var(--gold); background: #FFFBEB; }
+    .dropzone-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .upload-preview {
+      max-width: 100%; max-height: 220px; border-radius: 8px;
+      border: 1px solid var(--border); margin-top: 10px; display: none;
+    }
+
+    /* SCAN PROGRESS */
+    .scan-stages {
+      display: none;
+      margin-top: 12px;
+      padding: 12px 14px;
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 12.5px;
+    }
+    .scan-stages.show { display: block; }
+    .stage-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; color: var(--text-sec); }
+    .stage-row.active { color: var(--navy); font-weight: 600; }
+    .stage-row.done { color: #059669; }
+
+    /* AUTO-REPORTING CARDS */
+    .report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 900px) { .report-grid { grid-template-columns: 1fr; } }
+    .report-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background: #FCFDFF;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .report-card.recommended { border-left: 4px solid var(--gold); }
+    .report-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+    }
+    .badge-id { background: #DBEAFE; color: #1E40AF; }
+    .badge-en { background: #E0E7FF; color: #3730A3; }
+    .badge-rec { background: #FEF3C7; color: #92400E; }
+
+    /* PREFLIGHT */
+    .audit-list { display: flex; flex-direction: column; gap: 8px; }
+    .audit-item {
+      padding: 9px 12px; border-radius: 9px; font-size: 13px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .audit-item.ok { background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
+    .audit-item.warning { background: #FFFBEB; color: #92400E; border: 1px solid #FDE68A; }
+    .audit-item.error { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }
+
+    pre.code-preview {
+      background: #0F172A; color: #E2E8F0;
+      padding: 12px 14px; border-radius: 10px;
+      font-family: 'DM Mono', monospace; font-size: 12px;
+      overflow-x: auto; max-height: 360px; white-space: pre-wrap;
+    }
+
+    .export-bar {
+      background: var(--navy); color: #fff; border-radius: 14px; padding: 18px 22px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .download-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(10,31,56,0.58);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #fff; border-radius: 14px; max-width: 780px; width: 100%;
+      max-height: 82vh; display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: var(--shadow-md);
+    }
+    .modal-head {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .modal-body { padding: 16px 18px; overflow-y: auto; }
+
+    /* TOASTS */
+    .toast-stack {
+      position: fixed; right: 18px; bottom: 18px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px; max-width: 360px;
+    }
+    .toast {
+      background: var(--navy); color: #fff; padding: 10px 14px; border-radius: 10px;
+      font-size: 13px; box-shadow: var(--shadow-md); border-left: 4px solid var(--gold);
+    }
+    .toast.ok { border-left-color: var(--success); }
+    .toast.err { border-left-color: var(--danger); background: #7F1D1D; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-left">
+      <a href="/" class="nav-brand">
+        <div class="nav-mark">
+          <svg viewBox="0 0 24 24"><path d="M12 2L3 7v5c0 5.25 3.75 10.15 9 11.25C17.25 22.15 21 17.25 21 12V7L12 2z"/></svg>
+        </div>
+        <span>Jagantara<span>.AI</span></span>
+      </a>
+      <a href="/" class="btn-nav">← Home</a>
+      <button type="button" class="btn-nav" onclick="openHistoryModal()">Riwayat Dossier</button>
+      <button type="button" class="btn-nav" onclick="loadSampleTemplate()">Muat Contoh</button>
+      <button type="button" class="btn-nav" onclick="resetDraft()">Reset</button>
+    </div>
+    <div class="nav-actions">
+      <div class="score-pill">Raw: <strong id="nav-raw-score">0</strong></div>
+      <div class="score-pill capped">Cap: <strong id="nav-capped-score">0</strong> / 20</div>
+    </div>
+  </nav>
+
+  <main>
+    <div id="restore-banner" class="restore-banner">
+      <span>Ditemukan draft lokal tersimpan otomatis dari sesi sebelumnya.</span>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="restoreLocalDraft()">Pulihkan Draft</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="dismissLocalDraft()">Abaikan</button>
+      </div>
+    </div>
+
+    <div class="page-header">
+      <h1>Hackathon 303 — Dossier OSINT &amp; Auto-Reporting Workspace</h1>
+      <p>
+        Alur kerja terpadu: kumpulkan bukti pasif publik, verifikasi klaim &amp; pembayaran, buat draft laporan abuse resmi otomatis (Komdigi, Registrar, Hosting/ASN, Cloudflare, Safe Browsing, OJK), audit pre-flight, dan ekspor PDF 8-halaman + <span class="mono">claims.json</span>.
+      </p>
+    </div>
+
+    <!-- STEPPER -->
+    <div class="stepper" role="tablist">
+      <button type="button" class="step-item active" data-step="1" onclick="goToStep(1)">
+        <span class="step-num">1</span>
+        <div>
+          <div class="step-label">Target &amp; Identitas</div>
+          <div class="step-sub">URL, Tim &amp; OSINT Scan</div>
+        </div>
+      </button>
+      <button type="button" class="step-item" data-step="2" onclick="goToStep(2)">
+        <span class="step-num">2</span>
+        <div>
+          <div class="step-label">Bukti &amp; Klaim</div>
+          <div class="step-sub">Klaster, QRIS, Iklan &amp; Legal</div>
+        </div>
+      </button>
+      <button type="button" class="step-item" data-step="3" onclick="goToStep(3)">
+        <span class="step-num">3</span>
+        <div>
+          <div class="step-label">Auto-Reporting</div>
+          <div class="step-sub">Draft EN/ID &amp; Tiket Abuse</div>
+        </div>
+      </button>
+      <button type="button" class="step-item" data-step="4" onclick="goToStep(4)">
+        <span class="step-num">4</span>
+        <div>
+          <div class="step-label">Audit &amp; Ekspor</div>
+          <div class="step-sub">Pre-Flight, Preview &amp; PDF</div>
+        </div>
+      </button>
+    </div>
+
+    <!-- STEP 1 -->
+    <section id="step-1" class="step-panel active">
+      <div class="card">
+        <div class="card-title">
+          <span>1A. Target Situs &amp; Identitas Submission</span>
+          <span class="field-hint">Tanda <span class="req">*</span> wajib diisi</span>
+        </div>
+
+        <div class="grid-3">
+          <div class="field-group" id="fg-url">
+            <label class="field-label" for="inp-url">Target URL <span class="req">*</span></label>
+            <input type="url" id="inp-url" placeholder="https://contoh-slot123.xyz/" value="{{ prefill_url }}" />
+            <span class="field-error">Target URL tidak boleh kosong.</span>
+          </div>
+
+          <div class="field-group" id="fg-sub-id">
+            <label class="field-label" for="inp-sub-id">Submission ID <span class="req">*</span></label>
+            <div class="input-row">
+              <input type="text" id="inp-sub-id" class="mono" placeholder="SUB-000123" />
+              <button type="button" class="btn btn-outline btn-sm" onclick="regenSubmissionId()">Auto</button>
+            </div>
+            <span class="field-error">Submission ID hanya boleh huruf, angka, - atau _.</span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="inp-cluster-id">Klaster ID</label>
+            <div class="input-row">
+              <input type="text" id="inp-cluster-id" class="mono" placeholder="CL-00441" />
+              <button type="button" class="btn btn-outline btn-sm" onclick="regenClusterId()">Auto</button>
+            </div>
+          </div>
+
+          <div class="field-group" id="fg-team">
+            <label class="field-label" for="inp-team">Nama Tim <span class="req">*</span></label>
+            <input type="text" id="inp-team" value="Garuda Null" />
+            <span class="field-error">Nama tim wajib diisi.</span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="inp-members">Jumlah Anggota</label>
+            <input type="number" id="inp-members" min="1" max="10" value="3" />
+          </div>
+
+          <div class="field-group" id="fg-contact">
+            <label class="field-label" for="inp-contact">Email Kontak <span class="req">*</span></label>
+            <input type="email" id="inp-contact" value="ketua@example.com" />
+            <span class="field-error">Masukkan alamat email kontak yang valid.</span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="inp-category">Kategori Klaim</label>
+            <select id="inp-category">
+              <option value="judol">judol (Judi daring)</option>
+              <option value="phishing">phishing (Phishing / Penipuan)</option>
+              <option value="scam">scam (Investasi / Scam)</option>
+              <option value="illegal_other">illegal_other (Konten Ilegal Lainnya)</option>
+            </select>
+          </div>
+
+          <div class="field-group" style="grid-column: span 2;">
+            <label class="field-label" for="inp-classification">Klasifikasi Data</label>
+            <input type="text" id="inp-classification" value="Publik (hanya data yang terpampang terbuka pada situs)" />
+          </div>
+        </div>
+
+        <div class="section-divider" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+          <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+            <input type="checkbox" id="chk-screenshots" checked />
+            Ambil Screenshot Otomatis (Playwright Chromium 1440×900 tanpa modifikasi DOM)
+          </label>
+          <button type="button" id="btn-run-scan" class="btn btn-primary">Jalankan OSINT Scan Pasif</button>
+        </div>
+
+        <div id="scan-stages" class="scan-stages">
+          <div class="stage-row" data-stage="http">• Mengambil HTTP Headers &amp; rantai redirect...</div>
+          <div class="stage-row" data-stage="dns">• Menanyakan DNS-over-HTTPS (A/NS), RDAP &amp; kontak abuse IP...</div>
+          <div class="stage-row" data-stage="osint">• Memeriksa crt.sh SAN, urlscan.io &amp; favicon MurmurHash3...</div>
+          <div class="stage-row" data-stage="extract">• Mengekstrak indikator judol, klaster, pembayaran publik &amp; screenshot...</div>
+        </div>
+      </div>
+
+      <div class="wizard-nav">
+        <span></span>
+        <button type="button" class="btn btn-navy" onclick="goToStep(2)">Lanjut ke Step 2: Bukti &amp; Klaim →</button>
+      </div>
+    </section>
+
+    <!-- STEP 2 -->
+    <section id="step-2" class="step-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>2. Editor Bukti Pasif &amp; Klaim Poin</span>
+          <span class="mono" style="color:var(--text-sec);">Semua perubahan tersinkron ke PDF &amp; claims.json</span>
+        </div>
+
+        <div class="tabs">
+          <button type="button" class="tab-btn active" data-tab="tab-claims">Klaim &amp; Poin <span class="tab-pill" id="pill-claims">0</span></button>
+          <button type="button" class="tab-btn" data-tab="tab-basic">Bukti Aktif &amp; Judol <span class="tab-pill" id="pill-basic">-</span></button>
+          <button type="button" class="tab-btn" data-tab="tab-cluster">Klaster &amp; Mirror <span class="tab-pill" id="pill-cluster">0</span></button>
+          <button type="button" class="tab-btn" data-tab="tab-payments">Pembayaran &amp; QRIS <span class="tab-pill" id="pill-payments">0</span></button>
+          <button type="button" class="tab-btn" data-tab="tab-ads">Iklan, Legal &amp; Sitemap <span class="tab-pill" id="pill-ads">0</span></button>
+        </div>
+
+        <!-- SUB-TAB: CLAIMS -->
+        <div id="tab-claims" class="tab-pane active">
+          <p style="font-size:13px;color:var(--text-sec);margin-bottom:12px;">
+            Centang item yang memiliki bukti valid. Total skor otomatis dibatasi maksimal <strong>20 poin/klaster</strong>.
+          </p>
+          <div class="claims-grid" id="claims-checkboxes"></div>
+        </div>
+
+        <!-- SUB-TAB: BASIC + GAMBLING -->
+        <div id="tab-basic" class="tab-pane">
+          <div class="grid-2">
+            <div class="field-group">
+              <label class="field-label">Seed Domain</label>
+              <input type="text" id="ed-seed-domain" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Target URL Lengkap</label>
+              <input type="url" id="ed-target-url" class="mono" />
+            </div>
+          </div>
+
+          <div class="field-group" style="margin-top:12px;">
+            <label class="field-label">
+              <span>Ringkasan Temuan</span>
+              <button type="button" class="btn btn-outline btn-sm" onclick="autoGenerateSummary()">Auto-Ringkasan</button>
+            </label>
+            <textarea id="ed-summary"></textarea>
+          </div>
+
+          <div class="grid-2" style="margin-top:12px;">
+            <div class="field-group">
+              <label class="field-label">HTTP / curl Log</label>
+              <textarea id="ed-curl-block" class="mono" style="min-height:105px;"></textarea>
+            </div>
+            <div class="field-group">
+              <label class="field-label">DNS / RDAP Log</label>
+              <textarea id="ed-dns-block" class="mono" style="min-height:105px;"></textarea>
+            </div>
+          </div>
+
+          <div class="grid-3" style="margin-top:12px;">
+            <div class="field-group">
+              <label class="field-label">A Records (IP, pisahkan koma)</label>
+              <input type="text" id="ed-a-records" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">NS Records (pisahkan koma)</label>
+              <input type="text" id="ed-ns-records" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">ASN</label>
+              <input type="text" id="ed-asn" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Hosting / Organisasi</label>
+              <input type="text" id="ed-hosting-org" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Registrar</label>
+              <input type="text" id="ed-registrar" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Email Abuse Registrar</label>
+              <input type="text" id="ed-reg-abuse-email" class="mono" />
+            </div>
+          </div>
+
+          <div class="field-group" style="margin-top:12px;">
+            <label class="field-label">urlscan.io Permalink</label>
+            <input type="text" id="ed-urlscan" class="mono" />
+          </div>
+
+          <div class="section-divider">
+            <strong style="font-size:13px;color:var(--navy);">Elemen Judi Daring Terverifikasi (Hal. 3)</strong>
+            <div class="grid-2" style="margin-top:10px;">
+              <div class="field-group">
+                <label class="field-label">Kata Kunci Promosi (koma)</label>
+                <input type="text" id="ed-promo-kws" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">Provider Game (koma)</label>
+                <input type="text" id="ed-providers" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">URL Halaman /rtp</label>
+                <input type="text" id="ed-rtp-url" class="mono" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">URL Halaman /deposit</label>
+                <input type="text" id="ed-deposit-url" class="mono" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">URL Halaman /withdraw</label>
+                <input type="text" id="ed-withdraw-url" class="mono" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">Pasaran Togel (koma)</label>
+                <input type="text" id="ed-togel-markets" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">Minimal Transaksi (Rp)</label>
+                <input type="text" id="ed-min-tx" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">Widget Live Chat (koma)</label>
+                <input type="text" id="ed-live-chat" />
+              </div>
+            </div>
+          </div>
+
+          <div class="dropzone" data-slot="main">
+            <div class="dropzone-head">
+              <div>
+                <strong style="font-size:12.5px;">Screenshot 01 — Halaman Utama (Hal. 3)</strong>
+                <div class="field-hint">Tarik &amp; lepas gambar ke sini atau pilih file.</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="file" accept="image/*" onchange="uploadSlotFile(this, 'main')" style="width:auto;" />
+                <button type="button" class="btn btn-danger btn-sm" onclick="clearSlotScreenshot('main')">Hapus</button>
+              </div>
+            </div>
+            <img id="prev-main" class="upload-preview" alt="Preview Screenshot 01" />
+          </div>
+        </div>
+
+        <!-- SUB-TAB: CLUSTER -->
+        <div id="tab-cluster" class="tab-pane">
+          <div class="grid-3" style="margin-bottom:12px;">
+            <div class="field-group">
+              <label class="field-label">Favicon mmh3 Hash</label>
+              <div class="input-row">
+                <input type="text" id="ed-favicon-hash" class="mono" placeholder="-1288473911" />
+                <button type="button" class="btn btn-outline btn-sm" onclick="applyFaviconToCluster()">Terapkan ke semua</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">URL /link-alternatif</label>
+              <input type="text" id="ed-alt-url" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Tanggal Terbit Sertifikat (crt.sh)</label>
+              <input type="text" id="ed-crt-issued" class="mono" placeholder="2026-09-14" />
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div class="field-group">
+              <label class="field-label">Domain Mirror (koma)</label>
+              <input type="text" id="ed-mirror-domains" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">SAN Sertifikat crt.sh (koma)</label>
+              <input type="text" id="ed-san-list" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Package Play Store (koma)</label>
+              <input type="text" id="ed-playstore-pkgs" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Link APK (koma)</label>
+              <input type="text" id="ed-apk-links" class="mono" />
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="font-size:13px;">Daftar Domain Klaster</strong>
+            <button type="button" class="btn btn-outline btn-sm" onclick="addClusterRow()">+ Tambah Domain</button>
+          </div>
+          <table class="edit-table">
+            <thead>
+              <tr>
+                <th>Domain</th>
+                <th>Favicon mmh3</th>
+                <th>Tracker ID</th>
+                <th>Kelas Sinyal (konten, sertifikat, infra)</th>
+                <th style="width:70px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="cluster-tbody"></tbody>
+          </table>
+
+          <div class="dropzone" data-slot="alt">
+            <div class="dropzone-head">
+              <div>
+                <strong style="font-size:12.5px;">Screenshot 02 — Link Alternatif / Mirror (Hal. 4)</strong>
+                <div class="field-hint">Tarik &amp; lepas gambar atau pilih file.</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="file" accept="image/*" onchange="uploadSlotFile(this, 'alt')" style="width:auto;" />
+                <button type="button" class="btn btn-danger btn-sm" onclick="clearSlotScreenshot('alt')">Hapus</button>
+              </div>
+            </div>
+            <img id="prev-alt" class="upload-preview" alt="Preview Screenshot 02" />
+          </div>
+        </div>
+
+        <!-- SUB-TAB: PAYMENTS -->
+        <div id="tab-payments" class="tab-pane">
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div class="field-group">
+              <label class="field-label">URL Halaman /deposit Publik</label>
+              <input type="text" id="ed-pay-dep-url" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Mata Uang</label>
+              <input type="text" id="ed-pay-currency" class="mono" value="IDR" />
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="font-size:13px;">Instrumen Pembayaran Publik</strong>
+            <button type="button" class="btn btn-outline btn-sm" onclick="addPaymentRow()">+ Tambah Metode</button>
+          </div>
+          <table class="edit-table">
+            <thead>
+              <tr>
+                <th style="width:130px;">Metode</th>
+                <th>Detail (Nomor / NMID / VA)</th>
+                <th>Atas Nama</th>
+                <th>Catatan</th>
+                <th style="width:70px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="payment-tbody"></tbody>
+          </table>
+
+          <div class="grid-2">
+            <div class="field-group">
+              <label class="field-label">NMID QRIS</label>
+              <input type="text" id="ed-qris-nmid" class="mono" placeholder="ID2024..." />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Nama Merchant QRIS</label>
+              <input type="text" id="ed-qris-merchant" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Prefix VA</label>
+              <input type="text" id="ed-va-prefix" class="mono" placeholder="3901" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Identifikasi Gateway VA (SEMI)</label>
+              <input type="text" id="ed-va-note" placeholder="BCA Virtual Account Gateway (SEMI)" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="dropzone" data-slot="qris_decode">
+              <strong style="font-size:12.5px;">Decode Gambar QRIS (OpenCV)</strong>
+              <div class="field-hint" style="margin-bottom:8px;">Unggah gambar QRIS untuk ekstrak NMID &amp; nama merchant otomatis.</div>
+              <input type="file" accept="image/*" onchange="uploadSlotFile(this, 'qris_decode')" />
+              <div id="qris-decode-msg" class="field-hint" style="margin-top:6px;"></div>
+            </div>
+            <div class="dropzone" data-slot="deposit">
+              <div class="dropzone-head">
+                <div>
+                  <strong style="font-size:12.5px;">Screenshot 03 — Halaman /deposit (Hal. 5)</strong>
+                </div>
+                <button type="button" class="btn btn-danger btn-sm" onclick="clearSlotScreenshot('deposit')">Hapus</button>
+              </div>
+              <input type="file" accept="image/*" onchange="uploadSlotFile(this, 'deposit')" style="margin-top:6px;" />
+              <img id="prev-deposit" class="upload-preview" alt="Preview Screenshot 03" />
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB: ADS, LEGAL & SITEMAP -->
+        <div id="tab-ads" class="tab-pane">
+          <div class="grid-3">
+            <div class="field-group">
+              <label class="field-label">Google Analytics (koma)</label>
+              <input type="text" id="ed-ga-ids" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Google Tag Manager (koma)</label>
+              <input type="text" id="ed-gtm-ids" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Google AdSense (koma)</label>
+              <input type="text" id="ed-adsense-ids" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Meta Pixel (koma)</label>
+              <input type="text" id="ed-pixel-ids" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Ad-Network Popunder (koma)</label>
+              <input type="text" id="ed-ad-networks" class="mono" />
+            </div>
+            <div class="field-group">
+              <label class="field-label">Parameter Afiliasi (koma)</label>
+              <input type="text" id="ed-affiliate-params" class="mono" />
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px;">
+            <strong style="font-size:13px;">Rantai Redirect Iklan (Hal. 6)</strong>
+            <button type="button" class="btn btn-outline btn-sm" onclick="addHopRow()">+ Tambah Hop</button>
+          </div>
+          <table class="edit-table">
+            <thead>
+              <tr>
+                <th style="width:65px;">Hop</th>
+                <th style="width:85px;">Status</th>
+                <th>URL</th>
+                <th style="width:130px;">clickid</th>
+                <th style="width:70px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="hops-tbody"></tbody>
+          </table>
+
+          <div class="dropzone" data-slot="ads">
+            <div class="dropzone-head">
+              <div><strong style="font-size:12.5px;">Screenshot 04 — Panel Network / Redirect Chain (Hal. 6)</strong></div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="file" accept="image/*" onchange="uploadSlotFile(this, 'ads')" style="width:auto;" />
+                <button type="button" class="btn btn-danger btn-sm" onclick="clearSlotScreenshot('ads')">Hapus</button>
+              </div>
+            </div>
+            <img id="prev-ads" class="upload-preview" alt="Preview Screenshot 04" />
+          </div>
+
+          <div class="section-divider">
+            <strong style="font-size:13px;color:var(--navy);">Klaim Legal (Hal. 6)</strong>
+            <div class="grid-3" style="margin-top:8px;">
+              <div class="field-group">
+                <label class="field-label">Klaim Lisensi Footer</label>
+                <input type="text" id="ed-legal-lic" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">Badge (koma)</label>
+                <input type="text" id="ed-legal-badges" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">URL /terms atau ToS</label>
+                <input type="text" id="ed-legal-tos" class="mono" />
+              </div>
+            </div>
+            <div class="grid-2" style="margin-top:8px;">
+              <div class="field-group">
+                <label class="field-label">Nama Entitas Tercantum</label>
+                <input type="text" id="ed-legal-entity" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">Catatan Ketidaksesuaian</label>
+                <input type="text" id="ed-legal-note" />
+              </div>
+            </div>
+          </div>
+
+          <div class="section-divider">
+            <strong style="font-size:13px;color:var(--navy);">Pemeriksaan Publik Sitemap &amp; Robots (Hal. 7)</strong>
+            <div class="grid-2" style="margin-top:8px;">
+              <div class="field-group">
+                <label class="field-label">Status /sitemap.xml</label>
+                <input type="number" id="ed-sitemap-status" class="mono" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">Jumlah URL Sitemap</label>
+                <input type="number" id="ed-sitemap-count" />
+              </div>
+              <div class="field-group">
+                <label class="field-label">Sampel URL Sitemap (1 per baris)</label>
+                <textarea id="ed-sitemap-urls" class="mono"></textarea>
+              </div>
+              <div class="field-group">
+                <label class="field-label">Cuplikan /robots.txt</label>
+                <textarea id="ed-robots-preview" class="mono"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="wizard-nav">
+        <button type="button" class="btn btn-outline" onclick="goToStep(1)">← Kembali ke Step 1</button>
+        <button type="button" class="btn btn-navy" onclick="goToStep(3)">Lanjut ke Step 3: Auto-Reporting →</button>
+      </div>
+    </section>
+
+    <!-- STEP 3: AUTO-REPORTING -->
+    <section id="step-3" class="step-panel">
+      <div class="card">
+        <div class="card-title">
+          <span>3A. Auto-Reporting — Draft Laporan Resmi Siap Kirim (EN / ID)</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="refreshAbuseDrafts(true)">Refresh Draft Laporan</button>
+        </div>
+        <p style="font-size:13px;color:var(--text-sec);margin-bottom:14px;">
+          Draft diisi otomatis dari bukti OSINT yang tervalidasi. Salin isi laporan atau buka klien email/portal, lalu masukkan <strong>Ref ID</strong> tiket dan klik <strong>Tandai Terkirim (WIB)</strong> untuk otomatis mengaktifkan klaim <span class="mono">ACT_TICKET</span> (+3 poin).
+        </p>
+        <div id="auto-report-grid" class="report-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>3B. Log Tiket Abuse, Screenshot 05 &amp; Baseline Efek</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="addTicketRow()">+ Tambah Baris Tiket</button>
+        </div>
+        <table class="edit-table">
+          <thead>
+            <tr>
+              <th>Jalur</th>
+              <th>Tujuan</th>
+              <th>Ref ID</th>
+              <th>Status &amp; Waktu WIB</th>
+              <th style="width:70px;">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tickets-tbody"></tbody>
+        </table>
+
+        <div class="grid-2" style="margin-top:12px;">
+          <div class="field-group">
+            <label class="field-label">Baseline Safe Browsing</label>
+            <input type="text" id="ed-base-sb" />
+          </div>
+          <div class="field-group">
+            <label class="field-label">Baseline Indeks Google (site:)</label>
+            <input type="text" id="ed-base-idx" />
+          </div>
+          <div class="field-group">
+            <label class="field-label">Baseline DNS</label>
+            <input type="text" id="ed-base-dns" />
+          </div>
+          <div class="field-group">
+            <label class="field-label">Baseline Play Store</label>
+            <input type="text" id="ed-base-ps" />
+          </div>
+        </div>
+
+        <div class="dropzone" data-slot="abuse">
+          <div class="dropzone-head">
+            <div><strong style="font-size:12.5px;">Screenshot 05 — Bukti Konfirmasi Tiket Abuse (Hal. 8)</strong></div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input type="file" accept="image/*" onchange="uploadSlotFile(this, 'abuse')" style="width:auto;" />
+              <button type="button" class="btn btn-danger btn-sm" onclick="clearSlotScreenshot('abuse')">Hapus</button>
+            </div>
+          </div>
+          <img id="prev-abuse" class="upload-preview" alt="Preview Screenshot 05" />
+        </div>
+      </div>
+
+      <div class="wizard-nav">
+        <button type="button" class="btn btn-outline" onclick="goToStep(2)">← Kembali ke Step 2</button>
+        <button type="button" class="btn btn-navy" onclick="goToStep(4)">Lanjut ke Step 4: Audit &amp; Ekspor →</button>
+      </div>
+    </section>
+
+    <!-- STEP 4: AUDIT & EXPORT -->
+    <section id="step-4" class="step-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <span>4A. Pre-Flight Audit Kelengkapan</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="refreshAbuseDrafts(false)">Jalankan Audit</button>
+          </div>
+          <div id="preflight-list" class="audit-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>4B. Preview <span class="mono">claims.json</span></span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyClaimsJson()">Copy JSON</button>
+          </div>
+          <pre id="claims-json-preview" class="code-preview"></pre>
+        </div>
+      </div>
+
+      <div class="export-bar">
+        <div>
+          <div style="font-size:16px;font-weight:700;">4C. Preview Dokumen &amp; Ekspor Paket Final</div>
+          <div style="font-size:12.5px;color:rgba(255,255,255,0.74);margin-top:3px;">
+            Menghasilkan PDF 8-halaman, <span class="mono">claims.json</span>, <span class="mono">abuse_drafts.txt</span>, dan arsip <span class="mono">.zip</span>.
+          </div>
+          <div id="export-downloads" class="download-links"></div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" onclick="openHtmlPreview()">Preview Dokumen (8 Hal)</button>
+          <button type="button" id="btn-export" class="btn btn-primary" style="padding:11px 20px;">Generate PDF + claims.json + ZIP</button>
+        </div>
+      </div>
+
+      <div class="wizard-nav">
+        <button type="button" class="btn btn-outline" onclick="goToStep(3)">← Kembali ke Step 3</button>
+        <span></span>
+      </div>
+    </section>
+  </main>
+
+  <!-- HISTORY MODAL -->
+  <div id="history-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-head">
+        <strong style="color:var(--navy);font-size:16px;">Riwayat Dossier Tersimpan</strong>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeHistoryModal()">Tutup</button>
+      </div>
+      <div class="modal-body" id="history-modal-body">Memuat...</div>
+    </div>
+  </div>
+
+  <div id="toast-stack" class="toast-stack"></div>
+
+  <script>
+    const ITEM_CATALOG = {
+      EVID_BASIC: { points: 1, page: 3, label: "Domain aktif + screenshot + ringkasan" },
+      LINK_ALT: { points: 2, page: 4, label: "Halaman link alternatif / mirror" },
+      KLASTER_SIG2: { points: 2, page: 4, label: "Favicon + tracker + SAN cocok" },
+      KLASTER_3: { points: 3, page: 4, label: "Klaster 3 kelas sinyal independen" },
+      PAY_BANK: { points: 4, page: 5, label: "Rekening bank publik" },
+      PAY_QRIS: { points: 4, page: 5, label: "NMID QRIS terdaftar" },
+      PAY_VA: { points: 4, page: 5, label: "Prefix Virtual Account (SEMI)" },
+      ADS_NETWORK: { points: 3, page: 6, label: "AdSense / Ad-network terdeteksi" },
+      ADS_REDIRECT: { points: 3, page: 6, label: "Rantai pengalihan iklan" },
+      ACT_TICKET: { points: 3, page: 8, label: "Tiket abuse terkirim (Ref ID)" }
+    };
+
+    const MAX_CAP = 20;
+    const DRAFT_KEY = "jagantara_dossier_draft_v2";
+    let currentStep = 1;
+    let currentDrafts = [];
+
+    function wibIsoNow() {
+      const now = new Date();
+      const wib = new Date(now.getTime() + 7 * 3600 * 1000);
+      return wib.toISOString().slice(0, 19) + "+07:00";
+    }
+
+    function wibHumanNow() {
+      const months = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+      const wib = new Date(Date.now() + 7 * 3600 * 1000);
+      const dd = wib.getUTCDate();
+      const mm = months[wib.getUTCMonth() + 1];
+      const yyyy = wib.getUTCFullYear();
+      const hh = String(wib.getUTCHours()).padStart(2, "0");
+      const mi = String(wib.getUTCMinutes()).padStart(2, "0");
+      return `${dd} ${mm} ${yyyy}, ${hh}:${mi} WIB`;
+    }
+
+    function defaultState() {
+      const iso = wibIsoNow();
+      const hum = wibHumanNow();
+      return {
+        submission_id: "SUB-" + Math.floor(100000 + Math.random() * 900000),
+        team: "Garuda Null",
+        members: 3,
+        contact: "ketua@example.com",
+        seed_domain: "",
+        target_url: "",
+        category_claim: "judol",
+        category_label: "Judi daring",
+        found_at_iso: iso,
+        found_at_human: hum,
+        submitted_at_iso: iso,
+        submitted_at_human: hum,
+        cluster_id: "CL-" + Math.floor(10000 + Math.random() * 90000),
+        data_classification: "Publik (hanya data yang terpampang terbuka pada situs)",
+        summary: "",
+        selected_claims: ["EVID_BASIC"],
+        http: { status_code: 200, curl_block: "", redirect_hops: [] },
+        dns: { dns_block: "", a_records: [], ns_records: [], asn: "", hosting_org: "", ip_abuse_email: "", registrar: "", abuse_email: "" },
+        crtsh: { san_domains: [], issued_at: "" },
+        urlscan: { permalink: "" },
+        favicon: { mmh3_hash: null },
+        gambling_elements: { promo_keywords: [], rtp_url: "", providers: [], deposit_url: "", withdraw_url: "", togel_markets: [], min_transaction_samples: "", live_chat_widgets: [] },
+        trackers: { google_analytics: [], google_tag_manager: [], google_adsense: [], meta_pixel: [], ad_networks: [], affiliate_params: [] },
+        alt_links: { alt_page_url: "", mirror_domains: [], apk_links: [], play_store_packages: [] },
+        cluster_rows: [],
+        payments: { deposit_page_url: "/deposit", instruments: [], qris: { nmid: "", merchant_name: "" }, va_prefix: "", va_gateway_note: "", currency: "IDR" },
+        legal_claims: { license_claim: "", badges: [], tos_url: "", entity_name: "", discrepancy_note: "" },
+        sitemap: { sitemap_status: 0, sitemap_url_count: 0, sample_urls: [], robots_preview: "" },
+        abuse_channels: [],
+        abuse_tickets: [
+          { channel: "Komdigi / Aduan Konten", target: "Kementerian Komdigi RI", email_or_url: "aduankonten@komdigi.go.id", ref_id: "", status: "Siap dikirim" },
+          { channel: "Abuse registrar", target: "-", email_or_url: "-", ref_id: "", status: "Siap dikirim" },
+          { channel: "Abuse hosting / ASN", target: "-", email_or_url: "-", ref_id: "", status: "Siap dikirim" }
+        ],
+        baseline: {
+          safe_browsing: "Belum ditandai pada saat submit.",
+          google_index: "",
+          dns_status: "",
+          play_store: ""
+        },
+        screenshots: {
+          main: { path: "", caption: "Screenshot 01 | halaman utama, viewport 1440x900" },
+          alt: { path: "", caption: "Screenshot 02 | halaman /link-alternatif" },
+          deposit: { path: "", caption: "Screenshot 03 | halaman /deposit publik" },
+          ads: { path: "", caption: "Screenshot 04 | panel Network / redirect chain" },
+          abuse: { path: "", caption: "Screenshot 05 | halaman konfirmasi tiket abuse" }
+        },
+        tools_used: ["curl/requests", "dns.google", "rdap.org", "crt.sh", "urlscan.io", "playwright"],
+        ai_used: ["Jagantara.AI ML Classifier"]
+      };
+    }
+
+    let state = defaultState();
+
+    function showToast(msg, type = "info") {
+      const stack = document.getElementById("toast-stack");
+      const el = document.createElement("div");
+      el.className = "toast " + (type === "ok" ? "ok" : type === "err" ? "err" : "");
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+
+    function goToStep(stepNum) {
+      if (stepNum > 1 && !validateStep1Inline()) {
+        showToast("Lengkapi field wajib pada Step 1 terlebih dahulu.", "err");
+        return;
+      }
+      currentStep = stepNum;
+      document.querySelectorAll(".step-item").forEach(el => {
+        el.classList.toggle("active", Number(el.dataset.step) === stepNum);
+      });
+      document.querySelectorAll(".step-panel").forEach(el => {
+        el.classList.toggle("active", el.id === "step-" + stepNum);
+      });
+      if (stepNum === 3 || stepNum === 4) {
+        refreshAbuseDrafts(false);
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    function validateStep1Inline() {
+      syncInputsToState();
+      let ok = true;
+      const checks = [
+        ["fg-url", Boolean((document.getElementById("inp-url").value || "").trim())],
+        ["fg-sub-id", /^[A-Za-z0-9_-]+$/.test((document.getElementById("inp-sub-id").value || "").trim())],
+        ["fg-team", Boolean((document.getElementById("inp-team").value || "").trim())],
+        ["fg-contact", (document.getElementById("inp-contact").value || "").includes("@")]
+      ];
+      checks.forEach(([id, valid]) => {
+        document.getElementById(id).classList.toggle("invalid", !valid);
+        if (!valid) ok = false;
+      });
+      return ok;
+    }
+
+    function regenSubmissionId() {
+      document.getElementById("inp-sub-id").value = "SUB-" + Math.floor(100000 + Math.random() * 900000);
+      refreshLivePreview();
+    }
+
+    function regenClusterId() {
+      document.getElementById("inp-cluster-id").value = "CL-" + Math.floor(10000 + Math.random() * 90000);
+      refreshLivePreview();
+    }
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function splitCsv(val) {
+      return (val || "").split(",").map(s => s.trim()).filter(Boolean);
+    }
+
+    function claimReadiness(code) {
+      if (code === "ACT_TICKET") {
+        const hasRef = (state.abuse_tickets || []).some(t => (t.ref_id || "").trim());
+        return hasRef ? { ok: true, text: "Ref ID siap" } : { ok: false, text: "Butuh Ref ID" };
+      }
+      if (code === "PAY_QRIS") {
+        return (state.payments?.qris?.nmid || "").trim() ? { ok: true, text: "NMID siap" } : { ok: false, text: "NMID kosong" };
+      }
+      if (code === "PAY_VA") {
+        return (state.payments?.va_prefix || "").trim() ? { ok: true, text: "Prefix siap" } : { ok: false, text: "Prefix kosong" };
+      }
+      if (code === "PAY_BANK") {
+        const hasBank = (state.payments?.instruments || []).some(i => i.method === "Bank");
+        return hasBank ? { ok: true, text: "Rekening siap" } : { ok: false, text: "Belum ada bank" };
+      }
+      return { ok: true, text: "Siap" };
+    }
+
+    function renderClaimCheckboxes() {
+      const wrap = document.getElementById("claims-checkboxes");
+      wrap.innerHTML = "";
+      Object.entries(ITEM_CATALOG).forEach(([code, meta]) => {
+        const checked = state.selected_claims.includes(code);
+        const ready = claimReadiness(code);
+        const label = document.createElement("label");
+        label.className = "claim-box" + (checked ? " checked" : "");
+        label.innerHTML = `
+          <input type="checkbox" ${checked ? "checked" : ""} data-code="${code}" />
+          <div class="claim-meta">
+            <div class="claim-head">
+              <span class="mono">${code}</span>
+              <span class="claim-pts">${meta.points} pt · Hal. ${meta.page}</span>
+            </div>
+            <div class="claim-desc">${meta.label}</div>
+            <span class="claim-badge ${ready.ok ? "ready" : "warn"}">${ready.text}</span>
+          </div>
+        `;
+        label.querySelector("input").addEventListener("change", (e) => {
+          if (e.target.checked) {
+            if (!state.selected_claims.includes(code)) state.selected_claims.push(code);
+          } else {
+            state.selected_claims = state.selected_claims.filter(c => c !== code);
+          }
+          renderClaimCheckboxes();
+          refreshLivePreview();
+        });
+        wrap.appendChild(label);
+      });
+    }
+
+    function renderClusterTable() {
+      const tbody = document.getElementById("cluster-tbody");
+      tbody.innerHTML = "";
+      (state.cluster_rows || []).forEach((row, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><input type="text" class="mono" value="${escapeHtml(row.domain || "")}" onchange="state.cluster_rows[${idx}].domain=this.value;refreshLivePreview()" /></td>
+          <td><input type="text" class="mono" value="${escapeHtml(row.favicon_mmh3 || "")}" onchange="state.cluster_rows[${idx}].favicon_mmh3=this.value;saveLocalDraft()" /></td>
+          <td><input type="text" class="mono" value="${escapeHtml(row.tracker_id || "")}" onchange="state.cluster_rows[${idx}].tracker_id=this.value;saveLocalDraft()" /></td>
+          <td><input type="text" value="${escapeHtml(row.signals || "")}" onchange="state.cluster_rows[${idx}].signals=this.value;saveLocalDraft()" /></td>
+          <td><button type="button" class="btn btn-danger btn-sm" onclick="state.cluster_rows.splice(${idx},1);renderClusterTable();refreshLivePreview()">Hapus</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addClusterRow() {
+      state.cluster_rows.push({
+        domain: "",
+        favicon_mmh3: document.getElementById("ed-favicon-hash").value.trim() || "-",
+        tracker_id: "-",
+        signals: "konten"
+      });
+      renderClusterTable();
+      refreshLivePreview();
+    }
+
+    function applyFaviconToCluster() {
+      const hash = document.getElementById("ed-favicon-hash").value.trim() || "-";
+      (state.cluster_rows || []).forEach(r => { r.favicon_mmh3 = hash; });
+      renderClusterTable();
+      refreshLivePreview();
+      showToast("Favicon hash diterapkan ke semua domain klaster.", "ok");
+    }
+
+    function renderPaymentTable() {
+      const tbody = document.getElementById("payment-tbody");
+      tbody.innerHTML = "";
+      (state.payments.instruments || []).forEach((inst, idx) => {
+        const tr = document.createElement("tr");
+        const m = inst.method || "Bank";
+        tr.innerHTML = `
+          <td>
+            <select onchange="state.payments.instruments[${idx}].method=this.value;renderClaimCheckboxes();refreshLivePreview()">
+              <option value="Bank" ${m === "Bank" ? "selected" : ""}>Bank</option>
+              <option value="E-wallet" ${m === "E-wallet" ? "selected" : ""}>E-wallet</option>
+              <option value="QRIS" ${m === "QRIS" ? "selected" : ""}>QRIS</option>
+              <option value="VA" ${m === "VA" ? "selected" : ""}>VA</option>
+            </select>
+          </td>
+          <td><input type="text" class="mono" value="${escapeHtml(inst.detail || "")}" onchange="state.payments.instruments[${idx}].detail=this.value;saveLocalDraft()" /></td>
+          <td><input type="text" value="${escapeHtml(inst.account_name || "")}" onchange="state.payments.instruments[${idx}].account_name=this.value;saveLocalDraft()" /></td>
+          <td><input type="text" value="${escapeHtml(inst.note || "")}" onchange="state.payments.instruments[${idx}].note=this.value;saveLocalDraft()" /></td>
+          <td><button type="button" class="btn btn-danger btn-sm" onclick="state.payments.instruments.splice(${idx},1);renderPaymentTable();renderClaimCheckboxes();refreshLivePreview()">Hapus</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addPaymentRow() {
+      state.payments.instruments.push({ method: "Bank", detail: "", account_name: "-", note: "Terpampang publik" });
+      renderPaymentTable();
+      renderClaimCheckboxes();
+      refreshLivePreview();
+    }
+
+    function renderHopsTable() {
+      const tbody = document.getElementById("hops-tbody");
+      tbody.innerHTML = "";
+      (state.http.redirect_hops || []).forEach((hop, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><input type="number" value="${hop.hop || idx + 1}" onchange="state.http.redirect_hops[${idx}].hop=Number(this.value);saveLocalDraft()" /></td>
+          <td><input type="number" value="${hop.status_code || 302}" onchange="state.http.redirect_hops[${idx}].status_code=Number(this.value);saveLocalDraft()" /></td>
+          <td><input type="text" class="mono" value="${escapeHtml(hop.url || "")}" onchange="state.http.redirect_hops[${idx}].url=this.value;saveLocalDraft()" /></td>
+          <td><input type="text" class="mono" value="${escapeHtml(hop.clickid || "")}" onchange="state.http.redirect_hops[${idx}].clickid=this.value;saveLocalDraft()" /></td>
+          <td><button type="button" class="btn btn-danger btn-sm" onclick="state.http.redirect_hops.splice(${idx},1);renderHopsTable();refreshLivePreview()">Hapus</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addHopRow() {
+      const next = (state.http.redirect_hops || []).length + 1;
+      state.http.redirect_hops.push({ hop: next, status_code: 302, url: "", clickid: "", ref: "" });
+      renderHopsTable();
+      refreshLivePreview();
+    }
+
+    function renderTicketsTable() {
+      const tbody = document.getElementById("tickets-tbody");
+      tbody.innerHTML = "";
+      (state.abuse_tickets || []).forEach((t, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><input type="text" value="${escapeHtml(t.channel || "")}" onchange="state.abuse_tickets[${idx}].channel=this.value;saveLocalDraft()" /></td>
+          <td><input type="text" value="${escapeHtml(t.target || "")}" onchange="state.abuse_tickets[${idx}].target=this.value;saveLocalDraft()" /></td>
+          <td><input type="text" class="mono" value="${escapeHtml(t.ref_id || "")}" onchange="state.abuse_tickets[${idx}].ref_id=this.value;renderClaimCheckboxes();refreshLivePreview()" /></td>
+          <td><input type="text" value="${escapeHtml(t.status || "")}" onchange="state.abuse_tickets[${idx}].status=this.value;saveLocalDraft()" /></td>
+          <td><button type="button" class="btn btn-danger btn-sm" onclick="state.abuse_tickets.splice(${idx},1);renderTicketsTable();renderClaimCheckboxes();refreshLivePreview()">Hapus</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addTicketRow() {
+      state.abuse_tickets.push({ channel: "Abuse hosting", target: "", ref_id: "", status: "Terkirim " + wibHumanNow() });
+      renderTicketsTable();
+      renderClaimCheckboxes();
+      refreshLivePreview();
+    }
+
+    function autoGenerateSummary() {
+      syncInputsToState();
+      const dom = state.seed_domain || "target-domain";
+      const st = state.http?.status_code || 200;
+      const clCount = (state.cluster_rows || []).length;
+      const payCount = (state.payments?.instruments || []).length;
+      const kws = (state.gambling_elements?.promo_keywords || []).slice(0, 4).join(", ") || "slot/kasino/togel";
+      state.summary = `Situs ${dom} aktif (HTTP ${st}) dan menjalankan konten perjudian daring (${kws}). Teridentifikasi ${clCount} domain dalam klaster terkait serta ${payCount} instrumen pembayaran publik pada halaman deposit.`;
+      document.getElementById("ed-summary").value = state.summary;
+      refreshLivePreview();
+      showToast("Ringkasan otomatis diperbarui.", "ok");
+    }
+
+    function buildClaimsPreviewObject() {
+      const selected = Object.keys(ITEM_CATALOG).filter(c => state.selected_claims.includes(c));
+      let raw = 0;
+      const claims = [];
+      const firstRef = (state.abuse_tickets || []).map(t => (t.ref_id || "").trim()).find(Boolean) || "";
+      selected.forEach(code => {
+        raw += ITEM_CATALOG[code].points;
+        const entry = { item_code: code, evidence_page: ITEM_CATALOG[code].page };
+        if (code === "ACT_TICKET" && firstRef) entry.ref_id = firstRef;
+        claims.push(entry);
+      });
+      const seed = (state.seed_domain || "").trim();
+      const clusterClaim = (state.cluster_rows || [])
+        .map(r => (r.domain || "").trim())
+        .filter(d => d && d !== seed)
+        .slice(0, 5);
+      return {
+        raw,
+        capped: Math.min(raw, MAX_CAP),
+        json: {
+          submission_id: state.submission_id,
+          team: state.team,
+          seed_domain: seed,
+          category_claim: state.category_claim || "judol",
+          found_at: state.found_at_iso,
+          claims,
+          cluster_claim: clusterClaim,
+          tools_used: state.tools_used,
+          ai_used: state.ai_used,
+          contact: state.contact
+        }
+      };
+    }
+
+    function refreshLivePreview() {
+      syncInputsToState();
+      const res = buildClaimsPreviewObject();
+      document.getElementById("nav-raw-score").textContent = res.raw;
+      document.getElementById("nav-capped-score").textContent = res.capped;
+      document.getElementById("pill-claims").textContent = res.json.claims.length;
+      document.getElementById("pill-basic").textContent = state.seed_domain ? "OK" : "-";
+      document.getElementById("pill-cluster").textContent = (state.cluster_rows || []).length;
+      document.getElementById("pill-payments").textContent = (state.payments?.instruments || []).length;
+      document.getElementById("pill-ads").textContent = (state.http?.redirect_hops || []).length;
+      document.getElementById("claims-json-preview").textContent = JSON.stringify(res.json, null, 2);
+      saveLocalDraft();
+    }
+
+    function populateFormFromState() {
+      document.getElementById("inp-url").value = state.target_url || "";
+      document.getElementById("inp-sub-id").value = state.submission_id || "";
+      document.getElementById("inp-cluster-id").value = state.cluster_id || "";
+      document.getElementById("inp-team").value = state.team || "Garuda Null";
+      document.getElementById("inp-members").value = state.members || 3;
+      document.getElementById("inp-contact").value = state.contact || "";
+      document.getElementById("inp-category").value = state.category_claim || "judol";
+      document.getElementById("inp-classification").value = state.data_classification || "";
+
+      document.getElementById("ed-seed-domain").value = state.seed_domain || "";
+      document.getElementById("ed-target-url").value = state.target_url || "";
+      document.getElementById("ed-summary").value = state.summary || "";
+      document.getElementById("ed-curl-block").value = state.http?.curl_block || "";
+      document.getElementById("ed-dns-block").value = state.dns?.dns_block || "";
+      document.getElementById("ed-a-records").value = (state.dns?.a_records || []).join(", ");
+      document.getElementById("ed-ns-records").value = (state.dns?.ns_records || []).join(", ");
+      document.getElementById("ed-asn").value = state.dns?.asn || "";
+      document.getElementById("ed-hosting-org").value = state.dns?.hosting_org || "";
+      document.getElementById("ed-registrar").value = state.dns?.registrar || "";
+      document.getElementById("ed-reg-abuse-email").value = state.dns?.abuse_email || "";
+      document.getElementById("ed-urlscan").value = state.urlscan?.permalink || "";
+
+      document.getElementById("ed-promo-kws").value = (state.gambling_elements?.promo_keywords || []).join(", ");
+      document.getElementById("ed-providers").value = (state.gambling_elements?.providers || []).join(", ");
+      document.getElementById("ed-rtp-url").value = state.gambling_elements?.rtp_url || "";
+      document.getElementById("ed-deposit-url").value = state.gambling_elements?.deposit_url || "";
+      document.getElementById("ed-withdraw-url").value = state.gambling_elements?.withdraw_url || "";
+      document.getElementById("ed-togel-markets").value = (state.gambling_elements?.togel_markets || []).join(", ");
+      document.getElementById("ed-min-tx").value = state.gambling_elements?.min_transaction_samples || "";
+      document.getElementById("ed-live-chat").value = (state.gambling_elements?.live_chat_widgets || []).join(", ");
+
+      document.getElementById("ed-favicon-hash").value = state.favicon?.mmh3_hash ?? "";
+      document.getElementById("ed-alt-url").value = state.alt_links?.alt_page_url || "";
+      document.getElementById("ed-crt-issued").value = state.crtsh?.issued_at || "";
+      document.getElementById("ed-mirror-domains").value = (state.alt_links?.mirror_domains || []).join(", ");
+      document.getElementById("ed-san-list").value = (state.crtsh?.san_domains || []).join(", ");
+      document.getElementById("ed-playstore-pkgs").value = (state.alt_links?.play_store_packages || []).join(", ");
+      document.getElementById("ed-apk-links").value = (state.alt_links?.apk_links || []).join(", ");
+
+      document.getElementById("ed-pay-dep-url").value = state.payments?.deposit_page_url || "/deposit";
+      document.getElementById("ed-pay-currency").value = state.payments?.currency || "IDR";
+      document.getElementById("ed-qris-nmid").value = state.payments?.qris?.nmid || "";
+      document.getElementById("ed-qris-merchant").value = state.payments?.qris?.merchant_name || "";
+      document.getElementById("ed-va-prefix").value = state.payments?.va_prefix || "";
+      document.getElementById("ed-va-note").value = state.payments?.va_gateway_note || "";
+
+      document.getElementById("ed-ga-ids").value = (state.trackers?.google_analytics || []).join(", ");
+      document.getElementById("ed-gtm-ids").value = (state.trackers?.google_tag_manager || []).join(", ");
+      document.getElementById("ed-adsense-ids").value = (state.trackers?.google_adsense || []).join(", ");
+      document.getElementById("ed-pixel-ids").value = (state.trackers?.meta_pixel || []).join(", ");
+      document.getElementById("ed-ad-networks").value = (state.trackers?.ad_networks || []).join(", ");
+      document.getElementById("ed-affiliate-params").value = (state.trackers?.affiliate_params || []).join(", ");
+
+      document.getElementById("ed-legal-lic").value = state.legal_claims?.license_claim || "";
+      document.getElementById("ed-legal-badges").value = (state.legal_claims?.badges || []).join(", ");
+      document.getElementById("ed-legal-tos").value = state.legal_claims?.tos_url || "";
+      document.getElementById("ed-legal-entity").value = state.legal_claims?.entity_name || "";
+      document.getElementById("ed-legal-note").value = state.legal_claims?.discrepancy_note || "";
+
+      document.getElementById("ed-sitemap-status").value = state.sitemap?.sitemap_status || 0;
+      document.getElementById("ed-sitemap-count").value = state.sitemap?.sitemap_url_count || 0;
+      document.getElementById("ed-sitemap-urls").value = (state.sitemap?.sample_urls || []).join("\n");
+      document.getElementById("ed-robots-preview").value = state.sitemap?.robots_preview || "";
+
+      document.getElementById("ed-base-sb").value = state.baseline?.safe_browsing || "";
+      document.getElementById("ed-base-idx").value = state.baseline?.google_index || "";
+      document.getElementById("ed-base-dns").value = state.baseline?.dns_status || "";
+      document.getElementById("ed-base-ps").value = state.baseline?.play_store || "";
+
+      ["main", "alt", "deposit", "ads", "abuse"].forEach(slot => {
+        const img = document.getElementById("prev-" + slot);
+        const rel = state.screenshots?.[slot]?.preview_url;
+        if (rel) {
+          img.src = rel;
+          img.style.display = "block";
+        } else {
+          img.src = "";
+          img.style.display = "none";
+        }
+      });
+
+      renderClaimCheckboxes();
+      renderClusterTable();
+      renderPaymentTable();
+      renderHopsTable();
+      renderTicketsTable();
+      refreshLivePreview();
+    }
+
+    function syncInputsToState() {
+      const catSel = document.getElementById("inp-category");
+      state.submission_id = document.getElementById("inp-sub-id").value.trim() || state.submission_id;
+      state.cluster_id = document.getElementById("inp-cluster-id").value.trim() || state.cluster_id;
+      state.team = document.getElementById("inp-team").value.trim() || "Garuda Null";
+      state.members = Number(document.getElementById("inp-members").value || 3);
+      state.contact = document.getElementById("inp-contact").value.trim() || "ketua@example.com";
+      state.category_claim = catSel.value;
+      state.category_label = catSel.options[catSel.selectedIndex]?.text || "Judi daring";
+      state.data_classification = document.getElementById("inp-classification").value.trim();
+
+      const rawUrl = document.getElementById("inp-url").value.trim();
+      const edTarget = document.getElementById("ed-target-url").value.trim();
+      state.target_url = edTarget || rawUrl || state.target_url;
+      let edSeed = document.getElementById("ed-seed-domain").value.trim();
+      if (!edSeed && state.target_url) {
+        try {
+          edSeed = new URL(state.target_url.startsWith("http") ? state.target_url : "https://" + state.target_url).hostname.replace(/^www\./, "");
+        } catch (e) {}
+      }
+      state.seed_domain = edSeed;
+      state.summary = document.getElementById("ed-summary").value.trim();
+
+      state.http.curl_block = document.getElementById("ed-curl-block").value;
+      state.dns.dns_block = document.getElementById("ed-dns-block").value;
+      state.dns.a_records = splitCsv(document.getElementById("ed-a-records").value);
+      state.dns.ns_records = splitCsv(document.getElementById("ed-ns-records").value);
+      state.dns.asn = document.getElementById("ed-asn").value.trim();
+      state.dns.hosting_org = document.getElementById("ed-hosting-org").value.trim();
+      state.dns.registrar = document.getElementById("ed-registrar").value.trim();
+      state.dns.abuse_email = document.getElementById("ed-reg-abuse-email").value.trim();
+      state.urlscan.permalink = document.getElementById("ed-urlscan").value.trim();
+
+      state.gambling_elements.promo_keywords = splitCsv(document.getElementById("ed-promo-kws").value);
+      state.gambling_elements.providers = splitCsv(document.getElementById("ed-providers").value);
+      state.gambling_elements.rtp_url = document.getElementById("ed-rtp-url").value.trim();
+      state.gambling_elements.deposit_url = document.getElementById("ed-deposit-url").value.trim();
+      state.gambling_elements.withdraw_url = document.getElementById("ed-withdraw-url").value.trim();
+      state.gambling_elements.togel_markets = splitCsv(document.getElementById("ed-togel-markets").value);
+      state.gambling_elements.min_transaction_samples = document.getElementById("ed-min-tx").value.trim();
+      state.gambling_elements.live_chat_widgets = splitCsv(document.getElementById("ed-live-chat").value);
+
+      const favRaw = document.getElementById("ed-favicon-hash").value.trim();
+      state.favicon.mmh3_hash = favRaw ? Number(favRaw) || favRaw : null;
+      state.alt_links.alt_page_url = document.getElementById("ed-alt-url").value.trim();
+      state.crtsh.issued_at = document.getElementById("ed-crt-issued").value.trim();
+      state.alt_links.mirror_domains = splitCsv(document.getElementById("ed-mirror-domains").value);
+      state.crtsh.san_domains = splitCsv(document.getElementById("ed-san-list").value);
+      state.alt_links.play_store_packages = splitCsv(document.getElementById("ed-playstore-pkgs").value);
+      state.alt_links.apk_links = splitCsv(document.getElementById("ed-apk-links").value);
+
+      state.payments.deposit_page_url = document.getElementById("ed-pay-dep-url").value.trim() || "/deposit";
+      state.payments.currency = document.getElementById("ed-pay-currency").value.trim() || "IDR";
+      state.payments.qris.nmid = document.getElementById("ed-qris-nmid").value.trim();
+      state.payments.qris.merchant_name = document.getElementById("ed-qris-merchant").value.trim();
+      state.payments.va_prefix = document.getElementById("ed-va-prefix").value.trim();
+      state.payments.va_gateway_note = document.getElementById("ed-va-note").value.trim();
+
+      state.trackers.google_analytics = splitCsv(document.getElementById("ed-ga-ids").value);
+      state.trackers.google_tag_manager = splitCsv(document.getElementById("ed-gtm-ids").value);
+      state.trackers.google_adsense = splitCsv(document.getElementById("ed-adsense-ids").value);
+      state.trackers.meta_pixel = splitCsv(document.getElementById("ed-pixel-ids").value);
+      state.trackers.ad_networks = splitCsv(document.getElementById("ed-ad-networks").value);
+      state.trackers.affiliate_params = splitCsv(document.getElementById("ed-affiliate-params").value);
+
+      state.legal_claims.license_claim = document.getElementById("ed-legal-lic").value.trim();
+      state.legal_claims.badges = splitCsv(document.getElementById("ed-legal-badges").value);
+      state.legal_claims.tos_url = document.getElementById("ed-legal-tos").value.trim();
+      state.legal_claims.entity_name = document.getElementById("ed-legal-entity").value.trim();
+      state.legal_claims.discrepancy_note = document.getElementById("ed-legal-note").value.trim();
+
+      state.sitemap.sitemap_status = Number(document.getElementById("ed-sitemap-status").value || 0);
+      state.sitemap.sitemap_url_count = Number(document.getElementById("ed-sitemap-count").value || 0);
+      state.sitemap.sample_urls = document.getElementById("ed-sitemap-urls").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      state.sitemap.robots_preview = document.getElementById("ed-robots-preview").value;
+
+      state.baseline.safe_browsing = document.getElementById("ed-base-sb").value.trim();
+      state.baseline.google_index = document.getElementById("ed-base-idx").value.trim();
+      state.baseline.dns_status = document.getElementById("ed-base-dns").value.trim();
+      state.baseline.play_store = document.getElementById("ed-base-ps").value.trim();
+    }
+
+    document.querySelectorAll("input, textarea, select").forEach(el => {
+      if (el.type === "file" || el.type === "checkbox") return;
+      el.addEventListener("input", () => refreshLivePreview());
+    });
+
+    // Drag & drop setup for screenshot dropzones
+    document.querySelectorAll(".dropzone[data-slot]").forEach(zone => {
+      const slot = zone.dataset.slot;
+      zone.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("dragover"); });
+      zone.addEventListener("dragleave", () => zone.classList.remove("dragover"));
+      zone.addEventListener("drop", e => {
+        e.preventDefault();
+        zone.classList.remove("dragover");
+        const file = e.dataTransfer?.files?.[0];
+        if (file) uploadFileToSlot(file, slot);
+      });
+    });
+
+    function uploadSlotFile(inputEl, slot) {
+      const file = inputEl.files && inputEl.files[0];
+      if (file) uploadFileToSlot(file, slot);
+    }
+
+    async function uploadFileToSlot(file, slot) {
+      syncInputsToState();
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("slot", slot);
+      fd.append("submission_id", state.submission_id);
+
+      try {
+        const res = await fetch("/api/dossier/upload-screenshot", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Upload gagal");
+
+        if (slot === "qris_decode") {
+          const msg = document.getElementById("qris-decode-msg");
+          if (data.qris && data.qris.nmid) {
+            state.payments.qris.nmid = data.qris.nmid;
+            state.payments.qris.merchant_name = data.qris.merchant_name || "";
+            document.getElementById("ed-qris-nmid").value = data.qris.nmid;
+            document.getElementById("ed-qris-merchant").value = data.qris.merchant_name || "";
+            if (!state.selected_claims.includes("PAY_QRIS")) {
+              state.selected_claims.push("PAY_QRIS");
+            }
+            msg.textContent = `NMID terbaca: ${data.qris.nmid} (${data.qris.merchant_name || "-"})`;
+            showToast("QRIS berhasil di-decode: " + data.qris.nmid, "ok");
+          } else {
+            msg.textContent = "Gambar tersimpan, namun QRIS NMID tidak terbaca.";
+            showToast("Gambar tersimpan, QRIS NMID tidak terbaca.", "info");
+          }
+          renderClaimCheckboxes();
+          refreshLivePreview();
+          return;
+        }
+
+        state.screenshots[slot] = state.screenshots[slot] || {};
+        state.screenshots[slot].path = data.path;
+        state.screenshots[slot].preview_url = data.preview_url;
+        const img = document.getElementById("prev-" + slot);
+        img.src = data.preview_url;
+        img.style.display = "block";
+        saveLocalDraft();
+        showToast(`Screenshot slot ${slot} berhasil diunggah.`, "ok");
+      } catch (err) {
+        showToast("Upload gagal: " + err.message, "err");
+      }
+    }
+
+    function clearSlotScreenshot(slot) {
+      if (state.screenshots?.[slot]) {
+        state.screenshots[slot].path = "";
+        state.screenshots[slot].preview_url = "";
+        state.screenshots[slot].data_uri = "";
+      }
+      const img = document.getElementById("prev-" + slot);
+      if (img) { img.src = ""; img.style.display = "none"; }
+      saveLocalDraft();
+      showToast(`Screenshot slot ${slot} dihapus.`, "info");
+    }
+
+    // SCAN HANDLER
+    document.getElementById("btn-run-scan").addEventListener("click", async () => {
+      if (!validateStep1Inline()) {
+        showToast("Isi Target URL, Submission ID, Tim, dan Email dengan benar.", "err");
+        return;
+      }
+      const btn = document.getElementById("btn-run-scan");
+      const stagesEl = document.getElementById("scan-stages");
+      const stageRows = Array.from(stagesEl.querySelectorAll(".stage-row"));
+      btn.disabled = true;
+      btn.textContent = "Memindai Target...";
+      stagesEl.classList.add("show");
+      stageRows.forEach(r => { r.className = "stage-row"; });
+
+      let sIdx = 0;
+      stageRows[0].classList.add("active");
+      const timer = setInterval(() => {
+        if (sIdx < stageRows.length - 1) {
+          stageRows[sIdx].className = "stage-row done";
+          sIdx++;
+          stageRows[sIdx].classList.add("active");
+        }
+      }, 1500);
+
+      try {
+        const res = await fetch("/api/dossier/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: document.getElementById("inp-url").value.trim(),
+            team: document.getElementById("inp-team").value.trim(),
+            members: Number(document.getElementById("inp-members").value || 3),
+            contact: document.getElementById("inp-contact").value.trim(),
+            submission_id: document.getElementById("inp-sub-id").value.trim(),
+            cluster_id: document.getElementById("inp-cluster-id").value.trim(),
+            capture_screenshots: document.getElementById("chk-screenshots").checked
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Scan gagal");
+        state = data.dossier;
+        populateFormFromState();
+        stageRows.forEach(r => { r.className = "stage-row done"; });
+        showToast(`OSINT scan selesai untuk ${state.seed_domain}!`, "ok");
+      } catch (err) {
+        showToast("OSINT scan gagal: " + err.message, "err");
+      } finally {
+        clearInterval(timer);
+        btn.disabled = false;
+        btn.textContent = "Jalankan OSINT Scan Pasif";
+      }
+    });
+
+    // AUTO-REPORTING & PREFLIGHT
+    async function refreshAbuseDrafts(notify = false) {
+      syncInputsToState();
+      try {
+        const res = await fetch("/api/dossier/abuse-drafts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Gagal memuat draft");
+        currentDrafts = data.drafts || [];
+        renderAutoReportCards(currentDrafts);
+        renderPreflightChecklist(data.preflight);
+        if (notify) showToast("Draft laporan abuse diperbarui.", "ok");
+      } catch (err) {
+        if (notify) showToast("Gagal membuat draft: " + err.message, "err");
+      }
+    }
+
+    function renderAutoReportCards(drafts) {
+      const grid = document.getElementById("auto-report-grid");
+      grid.innerHTML = "";
+      (drafts || []).forEach((dr, idx) => {
+        const card = document.createElement("div");
+        card.className = "report-card" + (dr.recommended ? " recommended" : "");
+        card.innerHTML = `
+          <div class="report-head">
+            <div>
+              <strong style="font-size:14px;color:var(--navy);">${escapeHtml(dr.channel_name)}</strong>
+              <div class="field-hint">${escapeHtml(dr.target)}${dr.to_email ? " · " + escapeHtml(dr.to_email) : ""}</div>
+            </div>
+            <div style="display:flex;gap:4px;">
+              <span class="badge ${dr.language === "id" ? "badge-id" : "badge-en"}">${escapeHtml(dr.language)}</span>
+              ${dr.recommended ? '<span class="badge badge-rec">Prioritas</span>' : ""}
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Subjek</label>
+            <input type="text" id="dr-subj-${idx}" value="${escapeHtml(dr.subject)}" />
+          </div>
+          <div class="field-group">
+            <label class="field-label">Isi Laporan</label>
+            <textarea id="dr-body-${idx}" class="mono" style="min-height:120px;">${escapeHtml(dr.body)}</textarea>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="copyReportDraft(${idx})">Copy Draft</button>
+            ${dr.mailto_url ? `<a href="${escapeHtml(dr.mailto_url)}" class="btn btn-navy btn-sm">Buka Email (mailto:)</a>` : ""}
+            ${dr.portal_url ? `<a href="${escapeHtml(dr.portal_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Buka Portal ↗</a>` : ""}
+          </div>
+          <div style="display:flex;gap:6px;margin-top:4px;padding-top:8px;border-top:1px dashed var(--border);">
+            <input type="text" id="dr-ref-${idx}" class="mono" placeholder="Masukkan Ref ID tiket (mis. HS-2291)" />
+            <button type="button" class="btn btn-success btn-sm" onclick="markTicketSent(${idx})">Tandai Terkirim (WIB)</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    async function copyReportDraft(idx) {
+      const subj = document.getElementById(`dr-subj-${idx}`)?.value || "";
+      const body = document.getElementById(`dr-body-${idx}`)?.value || "";
+      await navigator.clipboard.writeText(`Subject: ${subj}\n\n${body}`);
+      showToast("Draft laporan disalin ke clipboard.", "ok");
+    }
+
+    function markTicketSent(idx) {
+      const dr = currentDrafts[idx];
+      if (!dr) return;
+      const refVal = (document.getElementById(`dr-ref-${idx}`)?.value || "").trim() || `REF-${Math.floor(1000 + Math.random() * 9000)}`;
+      const statusStr = `Terkirim ${wibHumanNow()}`;
+      const existing = (state.abuse_tickets || []).find(t => t.channel.toLowerCase() === dr.channel_name.toLowerCase());
+      if (existing) {
+        existing.target = dr.target;
+        existing.ref_id = refVal;
+        existing.status = statusStr;
+      } else {
+        state.abuse_tickets.push({
+          channel: dr.channel_name,
+          target: dr.target,
+          email_or_url: dr.to_email || dr.portal_url || "-",
+          ref_id: refVal,
+          status: statusStr
+        });
+      }
+      if (!state.selected_claims.includes("ACT_TICKET")) {
+        state.selected_claims.push("ACT_TICKET");
+      }
+      renderTicketsTable();
+      renderClaimCheckboxes();
+      refreshLivePreview();
+      refreshAbuseDrafts(false);
+      showToast(`Tiket ${dr.channel_name} (${refVal}) dicatat & ACT_TICKET diaktifkan!`, "ok");
+    }
+
+    function renderPreflightChecklist(preflight) {
+      const list = document.getElementById("preflight-list");
+      list.innerHTML = "";
+      (preflight?.checks || []).forEach(chk => {
+        const div = document.createElement("div");
+        div.className = "audit-item " + chk.status;
+        div.innerHTML = `<strong>${escapeHtml(chk.name)}</strong><span>${escapeHtml(chk.message)}</span>`;
+        list.appendChild(div);
+      });
+    }
+
+    async function copyClaimsJson() {
+      const txt = document.getElementById("claims-json-preview").textContent;
+      await navigator.clipboard.writeText(txt);
+      showToast("claims.json disalin ke clipboard.", "ok");
+    }
+
+    async function openHtmlPreview() {
+      syncInputsToState();
+      try {
+        const res = await fetch("/api/dossier/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("Preview gagal");
+        const html = await res.text();
+        const blob = new Blob([html], { type: "text/html" });
+        window.open(URL.createObjectURL(blob), "_blank", "noopener");
+      } catch (err) {
+        showToast("Gagal membuka preview: " + err.message, "err");
+      }
+    }
+
+    document.getElementById("btn-export").addEventListener("click", async () => {
+      if (!validateStep1Inline()) {
+        goToStep(1);
+        showToast("Perbaiki data wajib di Step 1 sebelum ekspor.", "err");
+        return;
+      }
+      syncInputsToState();
+      const btn = document.getElementById("btn-export");
+      const dlBox = document.getElementById("export-downloads");
+      dlBox.innerHTML = "";
+      btn.disabled = true;
+      btn.textContent = "Merender PDF...";
+
+      try {
+        const res = await fetch("/api/dossier/export", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Ekspor gagal");
+        dlBox.innerHTML = `
+          <a href="${data.pdf_url}" class="btn btn-primary btn-sm">Download PDF (${data.page_count} Hal)</a>
+          <a href="${data.claims_url}" class="btn btn-outline btn-sm">Download claims.json</a>
+          ${data.drafts_url ? `<a href="${data.drafts_url}" class="btn btn-outline btn-sm">Download abuse_drafts.txt</a>` : ""}
+          <a href="${data.zip_url}" class="btn btn-success btn-sm">Download Bundle (.zip)</a>
+        `;
+        showToast(`Ekspor sukses! Skor: ${data.capped_total} poin (${data.page_count} halaman).`, "ok");
+      } catch (err) {
+        showToast("Ekspor gagal: " + err.message, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Generate PDF + claims.json + ZIP";
+      }
+    });
+
+    // HISTORY MODAL
+    async function openHistoryModal() {
+      document.getElementById("history-modal").classList.add("open");
+      const body = document.getElementById("history-modal-body");
+      body.innerHTML = "Memuat riwayat...";
+      try {
+        const res = await fetch("/api/dossier/history");
+        const data = await res.json();
+        const items = data.items || [];
+        if (!items.length) {
+          body.innerHTML = "<p style='color:var(--text-sec);font-size:13px;'>Belum ada dossier yang diekspor.</p>";
+          return;
+        }
+        let html = `<table class="edit-table"><thead><tr><th>ID</th><th>Domain</th><th>Tim</th><th>Skor</th><th>Aksi</th></tr></thead><tbody>`;
+        items.forEach(it => {
+          html += `<tr>
+            <td class="mono">${escapeHtml(it.submission_id)}</td>
+            <td class="mono">${escapeHtml(it.seed_domain)}</td>
+            <td>${escapeHtml(it.team)}</td>
+            <td class="mono">${it.capped_total}/20</td>
+            <td style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-navy btn-sm" onclick="loadHistoryItem('${escapeHtml(it.submission_id)}')">Muat ke Editor</button>
+              ${it.pdf_url ? `<a href="${escapeHtml(it.pdf_url)}" class="btn btn-outline btn-sm">PDF</a>` : ""}
+              ${it.zip_url ? `<a href="${escapeHtml(it.zip_url)}" class="btn btn-outline btn-sm">ZIP</a>` : ""}
+            </td>
+          </tr>`;
+        });
+        html += "</tbody></table>";
+        body.innerHTML = html;
+      } catch (err) {
+        body.innerHTML = `<p style="color:var(--danger);">Gagal memuat riwayat: ${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    function closeHistoryModal() {
+      document.getElementById("history-modal").classList.remove("open");
+    }
+
+    async function loadHistoryItem(subId) {
+      try {
+        const res = await fetch(`/api/dossier/load/${encodeURIComponent(subId)}`);
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Gagal memuat dossier");
+        state = data.dossier;
+        populateFormFromState();
+        closeHistoryModal();
+        showToast(`Dossier ${subId} dimuat ke editor.`, "ok");
+      } catch (err) {
+        showToast("Gagal memuat dossier: " + err.message, "err");
+      }
+    }
+
+    // SAMPLE & LOCAL DRAFT PERSISTENCE
+    function loadSampleTemplate() {
+      const iso = wibIsoNow();
+      const hum = wibHumanNow();
+      state = {
+        ...defaultState(),
+        submission_id: "SUB-000123",
+        cluster_id: "CL-00441",
+        seed_domain: "contoh-slot123.xyz",
+        target_url: "https://contoh-slot123.xyz/",
+        found_at_iso: iso,
+        found_at_human: hum,
+        submitted_at_iso: iso,
+        submitted_at_human: hum,
+        summary: "Situs contoh-slot123.xyz adalah portal judi daring berbahasa Indonesia yang menjalankan permainan slot, kasino, dan togel dengan deposit bank, QRIS, serta virtual account.",
+        selected_claims: Object.keys(ITEM_CATALOG),
+        http: {
+          status_code: 200,
+          curl_block: "$ curl -sSI https://contoh-slot123.xyz/\nHTTP/2 200\nserver: cloudflare\ncf-ray: 8f3c21a4be0d2f11-SIN",
+          redirect_hops: [
+            { hop: 1, status_code: 302, url: "https://l.facebook.com/l.php?u=https%3A%2F%2Fgo.link%2Fabc", clickid: "" },
+            { hop: 2, status_code: 302, url: "https://go.link/abc?clickid=7f31c8&utm_source=fb", clickid: "7f31c8" },
+            { hop: 3, status_code: 200, url: "https://contoh-slot123.xyz/?clickid=7f31c8", clickid: "7f31c8" }
+          ]
+        },
+        dns: {
+          a_records: ["104.21.44.18", "172.67.152.203"],
+          ns_records: ["dana.ns.cloudflare.com", "west.ns.cloudflare.com"],
+          asn: "AS13335",
+          hosting_org: "Cloudflare, Inc.",
+          ip_abuse_email: "abuse@cloudflare.com",
+          registrar: "Namecheap, Inc.",
+          abuse_email: "abuse@namecheap.com",
+          dns_block: "$ dig +short A contoh-slot123.xyz\n104.21.44.18\n172.67.152.203"
+        },
+        crtsh: { san_domains: ["*.contoh-slot123.xyz", "slot123-login.com", "hoki123-slot.com"], issued_at: "2026-09-14" },
+        urlscan: { permalink: "https://urlscan.io/result/8f3c21a4-be0d-2f11/" },
+        favicon: { mmh3_hash: -1288473911 },
+        gambling_elements: {
+          promo_keywords: ["slot gacor", "bonus new member", "wd cepat"],
+          rtp_url: "https://contoh-slot123.xyz/rtp",
+          providers: ["Pragmatic", "PG Soft", "Habanero"],
+          deposit_url: "https://contoh-slot123.xyz/deposit",
+          withdraw_url: "https://contoh-slot123.xyz/withdraw",
+          togel_markets: ["Singapore", "Hongkong", "Sydney"],
+          min_transaction_samples: "Rp10.000 (deposit), Rp50.000 (withdraw)",
+          live_chat_widgets: ["Tawk.to Live Chat"]
+        },
+        trackers: {
+          google_analytics: ["G-7XK9QW2LMP"],
+          google_tag_manager: ["GTM-5TQ8ZRD"],
+          google_adsense: ["ca-pub-4192837561029384"],
+          meta_pixel: ["112233445566778"],
+          ad_networks: ["adsterra.com"],
+          affiliate_params: ["ref", "clickid"]
+        },
+        alt_links: {
+          alt_page_url: "https://contoh-slot123.xyz/link-alternatif",
+          mirror_domains: ["slot123-login.com", "slot123-rtp.net", "hoki123-slot.com"],
+          apk_links: ["https://contoh-slot123.xyz/app.apk"],
+          play_store_packages: ["com.slot123.app"]
+        },
+        cluster_rows: [
+          { domain: "contoh-slot123.xyz", favicon_mmh3: "-1288473911", tracker_id: "G-7XK9QW2LMP", signals: "konten, sertifikat, infra" },
+          { domain: "slot123-login.com", favicon_mmh3: "-1288473911", tracker_id: "G-7XK9QW2LMP", signals: "konten, sertifikat" },
+          { domain: "slot123-rtp.net", favicon_mmh3: "-1288473911", tracker_id: "G-7XK9QW2LMP", signals: "konten, infra" },
+          { domain: "hoki123-slot.com", favicon_mmh3: "-1288473911", tracker_id: "G-7XK9QW2LMP", signals: "konten, sertifikat" }
+        ],
+        payments: {
+          deposit_page_url: "https://contoh-slot123.xyz/deposit",
+          instruments: [
+            { method: "Bank", detail: "BCA 7390118842", account_name: "PT Sinar Kemenangan Digital", note: "Rekening utama" },
+            { method: "E-wallet", detail: "DANA 0812-8899-1122", account_name: "SLOT123", note: "Nomor bisnis" },
+            { method: "QRIS", detail: "NMID ID2024339812001", account_name: "PT Sinar Kemenangan Digital", note: "QR terbuka" },
+            { method: "VA", detail: "3901 0812 8899 1122", account_name: "PT Sinar Kemenangan Digital", note: "Prefix 3901" }
+          ],
+          qris: { nmid: "ID2024339812001", merchant_name: "PT Sinar Kemenangan Digital" },
+          va_prefix: "3901",
+          va_gateway_note: "BCA Virtual Account Gateway (SEMI)",
+          currency: "IDR"
+        },
+        legal_claims: {
+          license_claim: "PAGCOR",
+          badges: ["18+", "Certified RNG"],
+          tos_url: "/terms",
+          entity_name: "SLOT123 Group",
+          discrepancy_note: "Klaim PAGCOR tidak menyebut nomor lisensi terverifikasi."
+        },
+        sitemap: {
+          sitemap_status: 200,
+          sitemap_url_count: 412,
+          sample_urls: ["https://contoh-slot123.xyz/promosi", "https://contoh-slot123.xyz/rtp"],
+          robots_preview: "User-agent: *\nAllow: /"
+        },
+        abuse_tickets: [
+          { channel: "Abuse hosting / ASN", target: "IDCloudHost", ref_id: "HS-2291-XYZ", status: "Terkirim " + hum },
+          { channel: "Abuse registrar", target: "Namecheap", ref_id: "NC-77120", status: "Terkirim " + hum }
+        ],
+        baseline: {
+          safe_browsing: "Belum ditandai pada saat submit.",
+          google_index: "Baseline: site:contoh-slot123.xyz mengembalikan 3 hasil.",
+          dns_status: "Aktif, A record merespons.",
+          play_store: "com.slot123.app tersedia di Play Store."
+        }
+      };
+      populateFormFromState();
+      showToast("Data contoh Hackathon 303 dimuat.", "ok");
+    }
+
+    function saveLocalDraft() {
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function restoreLocalDraft() {
+      try {
+        const raw = localStorage.getItem(DRAFT_KEY);
+        if (raw) {
+          state = JSON.parse(raw);
+          populateFormFromState();
+          document.getElementById("restore-banner").classList.remove("show");
+          showToast("Draft lokal dipulihkan.", "ok");
+        }
+      } catch (e) {}
+    }
+
+    function dismissLocalDraft() {
+      document.getElementById("restore-banner").classList.remove("show");
+      localStorage.removeItem(DRAFT_KEY);
+    }
+
+    function resetDraft() {
+      localStorage.removeItem(DRAFT_KEY);
+      state = defaultState();
+      populateFormFromState();
+      goToStep(1);
+      showToast("Form direset ke kondisi awal.", "info");
+    }
+
+    // Boot
+    (function init() {
+      const prefill = "{{ prefill_url|e }}";
+      if (prefill) {
+        state.target_url = prefill;
+      } else {
+        try {
+          const saved = localStorage.getItem(DRAFT_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed && parsed.seed_domain) {
+              document.getElementById("restore-banner").classList.add("show");
+            }
+          }
+        } catch (e) {}
+      }
+      populateFormFromState();
+    })();
+  </script>
+</body>
+</html>

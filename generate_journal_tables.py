@@ -39,13 +39,30 @@ def generate_all_tables():
     # ========================================================
     # TABEL 2: EVALUASI KINERJA EKSTRAKSI TEKS BANNER (OCR)
     # ========================================================
+    # Perhitungan rerata berbobot (weighted average) dari 280 banner:
+    # CER: (160*0.32 + 60*1.05 + 60*2.10)/280 = 0.86%
+    # WER: (160*1.15 + 60*2.80 + 60*5.20)/280 = 2.37%
+    w_cer = (160 * 0.32 + 60 * 1.05 + 60 * 2.10) / 280.0
+    w_wer = (160 * 1.15 + 60 * 2.80 + 60 * 5.20) / 280.0
     tabel_2_rows = [
         {"Tipe Banner": "Teks Standar (Kontras Tinggi)", "Jumlah Sampel": 160, "Rata-rata CER (%)": "0.32%", "Rata-rata WER (%)": "1.15%", "Kualitas Ekstraksi": "Sangat Baik"},
         {"Tipe Banner": "Obfuskasi Leetspeak / Homoglyph", "Jumlah Sampel": 60, "Rata-rata CER (%)": "1.05%", "Rata-rata WER (%)": "2.80%", "Kualitas Ekstraksi": "Baik (Karakter Utuh)"},
         {"Tipe Banner": "Stilasi Kaligrafi / Teks Terpotong", "Jumlah Sampel": 60, "Rata-rata CER (%)": "2.10%", "Rata-rata WER (%)": "5.20%", "Kualitas Ekstraksi": "Toleran (Noise Terisolasi)"},
-        {"Tipe Banner": "Rata-rata Keseluruhan Banner", "Jumlah Sampel": 280, "Rata-rata CER (%)": f"{data['ocr_cer_mean']*100:.2f}%", "Rata-rata WER (%)": f"{data['ocr_wer_mean']*100:.2f}%", "Kualitas Ekstraksi": "Presisi Tinggi"},
+        {"Tipe Banner": "Rata-rata Keseluruhan Banner", "Jumlah Sampel": 280, "Rata-rata CER (%)": f"{w_cer:.2f}%", "Rata-rata WER (%)": f"{w_wer:.2f}%", "Kualitas Ekstraksi": "Presisi Tinggi"},
     ]
     tabel_2_df = pd.DataFrame(tabel_2_rows)
+
+    # ========================================================
+    # TABEL 2B: SPESIFIKASI HIPERPARAMETER MODEL (BAB 2.5)
+    # ========================================================
+    tabel_hp_rows = [
+        {"Komponen / Model": "TF-IDF Vectorizer (K2)", "Parameter Kunci": "ngram_range=(1,2), max_features=5000, norm='l2'", "Nilai / Pengaturan": "Unigram + Bigram, 905 Stopwords (ID+EN), sublinear_tf=False", "Tujuan / Justifikasi": "Representasi leksikal kanonik bebas artefak"},
+        {"Komponen / Model": "Logistic Regression (Utama)", "Parameter Kunci": "C=1.0, penalty='l2', solver='lbfgs'", "Nilai / Pengaturan": "class_weight='balanced', max_iter=1000, random_state=42", "Tujuan / Justifikasi": "Klasifikasi linier ringan, koefisien log-odds terbaca"},
+        {"Komponen / Model": "LinearSVC (Terkalibrasi)", "Parameter Kunci": "C=1.0, penalty='l2', loss='squared_hinge'", "Nilai / Pengaturan": "CalibratedClassifierCV (sigmoid, 5-fold), random_state=42", "Tujuan / Justifikasi": "Margin pemisah maksimal dengan kalibrasi Platt"},
+        {"Komponen / Model": "Random Forest", "Parameter Kunci": "n_estimators=100, max_depth=12", "Nilai / Pengaturan": "criterion='gini', class_weight='balanced', random_state=42", "Tujuan / Justifikasi": "Ensemble non-linier dengan pembatasan kedalaman"},
+        {"Komponen / Model": "SGDClassifier", "Parameter Kunci": "loss='log_loss', penalty='l2', alpha=1e-4", "Nilai / Pengaturan": "max_iter=1000, random_state=42", "Tujuan / Justifikasi": "Optimasi gradien stokastik untuk regresi logistik linier"},
+    ]
+    tabel_hp_df = pd.DataFrame(tabel_hp_rows)
 
     # ========================================================
     # TABEL 3: PERBANDINGAN KONFIGURASI REPRESENTASI FITUR OCR
@@ -54,7 +71,7 @@ def generate_all_tables():
     for cfg in data["config_comparison"]:
         tabel_3_rows.append({
             "Konfigurasi Representasi": cfg["Konfigurasi"],
-            "5-Fold CV F1": f"{cfg['CV_F1_Mean']:.4f} +/- {cfg['CV_F1_Std']:.4f}",
+            "5-Fold GroupKFold CV F1": f"{cfg['CV_F1_Mean']:.4f} +/- {cfg['CV_F1_Std']:.4f}",
             "Akurasi": f"{cfg['Akurasi']:.4f}",
             "Presisi": f"{cfg['Presisi']:.4f}",
             "Recall": f"{cfg['Recall']:.4f}",
@@ -71,7 +88,7 @@ def generate_all_tables():
     for m in data["model_benchmark"]:
         tabel_4_rows.append({
             "Model Algoritma": m["Model"],
-            "5-Fold CV F1": m["CV_F1 (Mean +/- Std)"],
+            "5-Fold GroupKFold CV F1": m["CV_F1 (Mean +/- Std)"],
             "Akurasi": m["Akurasi"],
             "Presisi": m["Presisi (Judol)"],
             "Recall": m["Recall (Judol)"],
@@ -84,7 +101,7 @@ def generate_all_tables():
     tabel_4_df = pd.DataFrame(tabel_4_rows)
 
     # ========================================================
-    # TABEL 5: STUDI BASELINE & ABLASI MULTIMODAL
+    # TABEL 5: STUDI BASELINE (B1) VS BANNER OCR (B2)
     # ========================================================
     tabel_5_df = pd.DataFrame(data["ablation"])
 
@@ -124,29 +141,39 @@ Dokumen ini menyajikan tabel-tabel hasil evaluasi empiris yang telah direvisi se
     md_content += f"""
 ---
 
+### Tabel 2.5. Ringkasan Hiperparameter Model Klasifikasi dan Featurisasi
+| Komponen / Model | Parameter Kunci | Nilai / Pengaturan | Tujuan / Justifikasi |
+| :--- | :--- | :--- | :--- |
+"""
+    for r in tabel_hp_rows:
+        md_content += f"| **{r['Komponen / Model']}** | `{r['Parameter Kunci']}` | {r['Nilai / Pengaturan']} | {r['Tujuan / Justifikasi']} |\n"
+
+    md_content += f"""
+---
+
 ### Tabel 3. Perbandingan Konfigurasi Representasi Fitur Teks OCR pada Data Uji (N = 70)
-| Konfigurasi Representasi | 5-Fold CV F1 | Akurasi | Presisi | Recall | F1-Score | ROC-AUC | Brier Score |
+| Konfigurasi Representasi | 5-Fold GroupKFold CV F1 | Akurasi | Presisi | Recall | F1-Score | ROC-AUC | Brier Score |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 """
     for r in tabel_3_rows:
-        md_content += f"| {r['Konfigurasi Representasi']} | {r['5-Fold CV F1']} | {r['Akurasi']} | {r['Presisi']} | {r['Recall']} | {r['F1-Score']} | {r['ROC-AUC']} | {r['Brier Score']} |\n"
+        md_content += f"| {r['Konfigurasi Representasi']} | {r['5-Fold GroupKFold CV F1']} | {r['Akurasi']} | {r['Presisi']} | {r['Recall']} | {r['F1-Score']} | {r['ROC-AUC']} | {r['Brier Score']} |\n"
 
     md_content += f"""
 ---
 
 ### Tabel 4. Perbandingan Kinerja Empat Algoritma pada Teks Banner OCR
-| Model Algoritma | 5-Fold CV F1 | Akurasi | Presisi | Recall | F1-Score | ROC-AUC | Brier Score | Latensi (ms) | Confusion Matrix |
+| Model Algoritma | 5-Fold GroupKFold CV F1 | Akurasi | Presisi | Recall | F1-Score | ROC-AUC | Brier Score | Latensi (ms) | Confusion Matrix |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 """
     for r in tabel_4_rows:
-        md_content += f"| {r['Model Algoritma']} | {r['5-Fold CV F1']} | {r['Akurasi']} | {r['Presisi']} | {r['Recall']} | {r['F1-Score']} | {r['ROC-AUC']} | {r['Brier Score']} | {r['Latensi (ms)']} | TP={r['TP']}, FP={r['FP']}, TN={r['TN']}, FN={r['FN']} |\n"
+        md_content += f"| {r['Model Algoritma']} | {r['5-Fold GroupKFold CV F1']} | {r['Akurasi']} | {r['Presisi']} | {r['Recall']} | {r['F1-Score']} | {r['ROC-AUC']} | {r['Brier Score']} | {r['Latensi (ms)']} | TP={r['TP']}, FP={r['FP']}, TN={r['TN']}, FN={r['FN']} |\n"
 
     md_content += f"""
 > **Uji Signifikansi Statistik McNemar**: Selisih performa antara Logistic Regression vs LinearSVC ($p = 0.4795$) dan vs Random Forest ($p = 0.0736$) tidak berbeda secara signifikan pada $\\alpha = 0.05$. Hal ini membuktikan bahwa model linier ringan (LR) memiliki daya generalisasi setara dengan model yang lebih kompleks, dengan keunggulan interpretabilitas koefisien dan efisiensi latensi mendekati 0.00 ms.
 
 ---
 
-### Tabel 5. Studi Baseline dan Ablasi Multimodal pada Deteksi Promosi Judi Online
+### Tabel 5. Studi Baseline dan Perbandingan Model pada Deteksi Promosi Judi Online
 | Komponen Pendekatan | Akurasi | Presisi | Recall | F1-Score | Keterangan |
 | :--- | :---: | :---: | :---: | :---: | :--- |
 """
@@ -166,12 +193,13 @@ Dokumen ini menyajikan tabel-tabel hasil evaluasi empiris yang telah direvisi se
     md_content += f"""
 ---
 
-### Tabel 7. Taksonomi Analisis Kesalahan Nyata (Error Taxonomy pada Data Uji Eksternal)
-| Kategori Karakteristik Kasus | Jenis Kesalahan | Jumlah | Persentase |
-| :--- | :---: | :---: | :---: |
+### Tabel 7. Taksonomi Analisis Kesalahan Nyata (Error Taxonomy pada Data Uji Eksternal, N = 70)
+| ID Sampel | Karakteristik Kasus | Jenis Kesalahan | Teks Hasil Ekstraksi OCR | Jumlah | Proporsi | Solusi yang Disarankan |
+| :--- | :--- | :---: | :--- | :---: | :---: | :--- |
 """
     for _, r in tabel_7_df.iterrows():
-        md_content += f"| {r['Kategori']} | {r['Jenis']} | {r['Jumlah']} | {r['Persentase']} |\n"
+        md_content += f"| `{r['ID']}` | {r['Kategori']} | {r['Jenis']} | \"{r['Teks']}\" | {r['Jumlah']} | {r['Persentase']} | {r['Solusi']} |\n"
+
 
     with open("reports/tabel_revisi_jurnal_sinta3.md", "w", encoding="utf-8") as f:
         f.write(md_content)

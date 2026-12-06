@@ -40,4 +40,9 @@ Thumbs.db
 
 # Generated files
 static/generated/roboflow/*.png
+static/generated/roboflow/*.jpg
+static/generated/roboflow/*.jpeg
+static/generated/roboflow/*.webp
 !static/generated/roboflow/.gitkeep
+static/generated/dossier/
+output/

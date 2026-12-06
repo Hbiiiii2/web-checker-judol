@@ -83,6 +83,7 @@ def capture_url_screenshot(url: str, timeout: int = 30000) -> Dict[str, Any]:
                 args=[
                     "--disable-gpu",
                     "--no-sandbox",
+                    "--disable-dev-shm-usage",
                     "--disable-blink-features=AutomationControlled",
                 ],
             )
@@ -275,20 +276,52 @@ def find_ocr_judol_keywords(text: str) -> List[str]:
     return found
 
 
+def _detect_ocr_engine() -> Optional[str]:
+    """Return available OCR backend: 'winocr' (Windows) or 'pytesseract' (Linux/cross-platform)."""
+    try:
+        import winocr  # noqa: F401
+        return "winocr"
+    except ImportError:
+        pass
+    try:
+        import shutil
+        import pytesseract  # noqa: F401
+        if shutil.which("tesseract"):
+            return "pytesseract"
+    except ImportError:
+        pass
+    return None
+
+
+async def _recognize_pil_text(img: Image.Image, engine: str) -> str:
+    """Extract text from a PIL image using the selected OCR backend."""
+    if engine == "winocr":
+        import winocr
+        res = await winocr.recognize_pil(img, "en")
+        return res.text.strip()
+    if engine == "pytesseract":
+        import pytesseract
+        rgb_img = img.convert("RGB") if img.mode not in ("RGB", "L") else img
+        try:
+            return pytesseract.image_to_string(rgb_img, lang="ind+eng").strip()
+        except Exception:
+            return pytesseract.image_to_string(rgb_img).strip()
+    return ""
+
+
 async def _ocr_image_coroutine(image_path: str, predictions: List[Dict[str, Any]], is_direct_upload: bool = False) -> Dict[str, Any]:
     """
-    Ekstrak teks dari crop bounding box menggunakan Windows OCR (winocr).
+    Ekstrak teks dari crop bounding box menggunakan Windows OCR (winocr) atau Tesseract (Linux fallback).
     Hanya mengekstrak full image jika merupakan upload gambar banner langsung.
     """
-    try:
-        import winocr
-    except ImportError:
+    engine = _detect_ocr_engine()
+    if not engine:
         return {
             "ocr_items": [],
             "ocr_combined_text": "",
             "ocr_keywords_found": [],
             "has_judol": False,
-            "error": "winocr_not_installed"
+            "error": "ocr_engine_not_installed"
         }
 
     if not os.path.exists(image_path):
@@ -321,9 +354,8 @@ async def _ocr_image_coroutine(image_path: str, predictions: List[Dict[str, Any]
 
             crop = orig_img.crop((x1, y1, x2, y2))
             try:
-                res = await winocr.recognize_pil(crop, "en")
-                extracted_text = res.text.strip()
-            except Exception as e:
+                extracted_text = await _recognize_pil_text(crop, engine)
+            except Exception:
                 extracted_text = ""
 
             found_kws = find_ocr_judol_keywords(extracted_text)
@@ -341,8 +373,7 @@ async def _ocr_image_coroutine(image_path: str, predictions: List[Dict[str, Any]
     # 2. Jika tidak ada bounding box, HANYA lakukan full-image OCR jika user mengunggah file gambar banner langsung (/check-image)
     elif is_direct_upload:
         try:
-            res = await winocr.recognize_pil(orig_img, "en")
-            full_text = res.text.strip()
+            full_text = await _recognize_pil_text(orig_img, engine)
             if full_text:
                 all_extracted_texts.append(full_text)
                 found_kws = find_ocr_judol_keywords(full_text)
@@ -354,7 +385,7 @@ async def _ocr_image_coroutine(image_path: str, predictions: List[Dict[str, Any]
                     "text": full_text,
                     "keywords": found_kws,
                 })
-        except Exception as e:
+        except Exception:
             pass
 
     combined_text = " ".join(all_extracted_texts)

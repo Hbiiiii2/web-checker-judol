@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Dossier Temuan {{ d.submission_id }} — {{ d.seed_domain }}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 18mm 15mm 16mm 15mm;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: Georgia, "Times New Roman", Times, serif;
+      font-size: 9.5pt;
+      line-height: 1.38;
+      color: #111827;
+      background: #ffffff;
+    }
+
+    .dossier-page {
+      page-break-after: always;
+      break-after: page;
+      max-height: 256mm;
+      overflow: hidden;
+    }
+
+    .dossier-page:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    .cover-top {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .cover-kicker {
+      font-size: 9.5pt;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+
+    .cover-subkicker {
+      font-size: 9pt;
+      color: #374151;
+      margin-bottom: 10px;
+    }
+
+    .cover-title {
+      font-size: 19pt;
+      font-weight: 700;
+      margin: 2px 0;
+      color: #0f172a;
+    }
+
+    .cover-domain {
+      font-size: 12pt;
+      font-family: Consolas, "Courier New", monospace;
+      color: #1e293b;
+      margin-bottom: 10px;
+    }
+
+    .meta-box {
+      background: #f8fafc;
+      border-top: 1.5px solid #111827;
+      border-bottom: 1.5px solid #111827;
+      padding: 7px 10px;
+      margin-bottom: 10px;
+    }
+
+    .meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 9pt;
+    }
+
+    .meta-table td {
+      padding: 2px 4px;
+      vertical-align: top;
+    }
+
+    .meta-table td.label {
+      width: 145px;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    h2.sec-title {
+      font-size: 11pt;
+      font-weight: 700;
+      margin: 10px 0 5px 0;
+      padding-bottom: 2px;
+      border-bottom: 1px solid #cbd5e1;
+      color: #0f172a;
+    }
+
+    p {
+      margin: 0 0 6px 0;
+      text-align: justify;
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 5px 0 7px 0;
+      font-size: 8.5pt;
+      table-layout: fixed;
+    }
+
+    table.data-table th,
+    table.data-table td {
+      padding: 3.5px 5px;
+      vertical-align: top;
+      text-align: left;
+      word-break: break-word;
+      border-bottom: 0.6px solid #cbd5e1;
+    }
+
+    table.data-table thead th {
+      border-top: 1.4px solid #111827;
+      border-bottom: 1.1px solid #111827;
+      font-weight: 700;
+      background: #f8fafc;
+    }
+
+    table.data-table td.num,
+    table.data-table th.num {
+      text-align: right;
+      width: 48px;
+    }
+
+    table.data-table td.page-col,
+    table.data-table th.page-col {
+      text-align: right;
+      width: 56px;
+    }
+
+    .summary-row td {
+      font-weight: 700;
+      border-top: 1px solid #111827;
+      border-bottom: none;
+    }
+
+    .cap-row td {
+      font-weight: 700;
+      border-bottom: 1.4px solid #111827;
+      background: #fef9c3;
+    }
+
+    .note-italic {
+      font-style: italic;
+      font-size: 8.3pt;
+      color: #334155;
+      margin-top: 3px;
+      margin-bottom: 6px;
+    }
+
+    ul.clean-list {
+      margin: 4px 0 0 18px;
+      padding: 0;
+      font-size: 8.6pt;
+    }
+
+    ul.clean-list li {
+      margin-bottom: 3px;
+    }
+
+    pre.code-block {
+      background: #f8fafc;
+      border: 0.8px solid #cbd5e1;
+      padding: 6px 8px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 7.8pt;
+      line-height: 1.32;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 5px 0 8px 0;
+    }
+
+    .mono {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 8.4pt;
+    }
+
+    .shot-box {
+      border: 1px solid #94a3b8;
+      background: #f1f5f9;
+      padding: 6px 8px;
+      margin: 6px 0 8px 0;
+      text-align: center;
+    }
+
+    .shot-box img {
+      max-width: 100%;
+      max-height: 195px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border: 0.5px solid #cbd5e1;
+      display: block;
+      margin: 0 auto 5px auto;
+    }
+
+    .shot-placeholder {
+      padding: 18px 10px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 8.5pt;
+      color: #475569;
+      border: 1px dashed #94a3b8;
+      margin-bottom: 4px;
+    }
+
+    .shot-caption {
+      font-size: 8pt;
+      color: #334155;
+      font-style: italic;
+    }
+
+    .callout-box {
+      border: 1px solid #111827;
+      background: #f8fafc;
+      padding: 8px 10px;
+      margin-top: 8px;
+      font-size: 8.8pt;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PAGE 1: COVER, METADATA, RINGKASAN, KLAIM & PERNYATAAN INTEGRITAS -->
+  <section class="dossier-page" id="page-1">
+    <div class="cover-top">
+      <div class="cover-kicker">HACKATHON 303 | BERANTAS WEB ILEGAL DI INDO</div>
+      <div class="cover-subkicker">IMPHNEN | Dossier Temuan Otomatis &amp; Terverifikasi</div>
+      <div class="cover-title">Dossier Temuan</div>
+      <div class="cover-domain">{{ d.seed_domain }}</div>
+    </div>
+
+    <div class="meta-box">
+      <table class="meta-table">
+        <tr><td class="label">Submission ID</td><td class="mono">{{ d.submission_id }}</td></tr>
+        <tr><td class="label">Tim</td><td>{{ d.team }} ({{ d.members }} anggota)</td></tr>
+        <tr><td class="label">Seed domain</td><td class="mono">{{ d.seed_domain }}</td></tr>
+        <tr><td class="label">Kategori</td><td>{{ d.category_label or 'Judi daring' }}</td></tr>
+        <tr><td class="label">Waktu temuan</td><td>{{ d.found_at_human }}</td></tr>
+        <tr><td class="label">Waktu submit</td><td>{{ d.submitted_at_human }}</td></tr>
+        <tr><td class="label">Klaster</td><td>{{ d.cluster_id }} ({{ (d.cluster_rows or [])|length }} domain teridentifikasi)</td></tr>
+        <tr><td class="label">Klasifikasi data</td><td>{{ d.data_classification or 'Publik (tanpa data pribadi di luar tampilan publik situs)' }}</td></tr>
+      </table>
+    </div>
+
+    <h2 class="sec-title">Ringkasan</h2>
+    <p>{{ d.summary }}</p>
+
+    <h2 class="sec-title">Klaim item dan poin</h2>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width: 115px;">item_code</th>
+          <th>Dasar klaim</th>
+          <th class="num">Poin</th>
+          <th class="page-col">Bukti</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in c.claim_rows %}
+        <tr>
+          <td class="mono">{{ row.item_code }}</td>
+          <td>{{ row.basis }}</td>
+          <td class="num">{{ row.points }}</td>
+          <td class="page-col">Hal. {{ row.evidence_page }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="4" style="text-align:center;color:#64748b;">Belum ada item klaim dipilih.</td>
+        </tr>
+        {% endfor %}
+        <tr class="summary-row">
+          <td colspan="2" style="text-align:right;">Total klaim</td>
+          <td class="num">{{ c.raw_total }}</td>
+          <td></td>
+        </tr>
+        <tr class="cap-row">
+          <td colspan="2" style="text-align:right;">Setelah cap {{ c.max_cap }} poin/klaster</td>
+          <td class="num">{{ c.capped_total }}</td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="note-italic">
+      {% if c.is_capped %}
+        Total di atas batas cap. Sesuai Handbook Bagian 6, skor yang berlaku adalah {{ c.capped_total }}.
+      {% else %}
+        Skor klaim berada dalam batas cap {{ c.max_cap }} poin/klaster ({{ c.capped_total }} poin).
+      {% endif %}
+    </div>
+
+    <h2 class="sec-title">Pernyataan integritas</h2>
+    <ul class="clean-list">
+      <li>Seluruh bukti diambil langsung dari situs publik apa adanya tanpa pemotongan atau penyembunyian temuan.</li>
+      <li>Screenshot diambil langsung dari headless browser tanpa modifikasi elemen DOM halaman target.</li>
+      <li>Data pembayaran yang dicantumkan hanya informasi yang terpampang publik oleh situs target.</li>
+      <li>Pipeline OSINT pasif &amp; model AI digunakan untuk ekstraksi indikator; seluruh klaim diverifikasi terhadap respons HTTP mentah.</li>
+    </ul>
+  </section>
+
+  <!-- PAGE 2: BLOK KLAIM TERSTRUKTUR -->
+  <section class="dossier-page" id="page-2">
+    <h2 class="sec-title">1. Blok klaim terstruktur (claims.json)</h2>
+    <p>
+      Blok berikut disinkronkan langsung dari <span class="mono">claims.json</span> yang diekspor bersama dossier ini.
+      Setiap <span class="mono">evidence_page</span> merujuk persis pada nomor halaman bukti di dokumen PDF ini.
+    </p>
+    <pre class="code-block">{{ c.claims_json_pretty }}</pre>
+    <div class="note-italic">
+      Klaim klaster dalam JSON berisi maksimal 5 domain representatif. Anggota klaster lengkap disajikan pada Bagian 4 (Hal. {{ d.page_map.cluster }}).
+    </div>
+  </section>
+
+  <!-- PAGE 3: BUKTI SITUS AKTIF & ELEMEN JUDOL -->
+  <section class="dossier-page" id="page-3">
+    <h2 class="sec-title">2. Bukti situs aktif saat diperiksa</h2>
+    <p>Pengambilan data dilakukan secara pasif pada waktu tercatat untuk membuktikan ketersediaan situs, DNS, registrar, dan arsip.</p>
+    <pre class="code-block">{{ d.http.curl_block }}
+{{ d.dns.dns_block }}</pre>
+
+    <table class="data-table">
+      <tbody>
+        <tr><td style="width:130px;font-weight:700;">IP publik</td><td class="mono">{{ (d.dns.a_records or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">ASN / Hosting</td><td>{{ d.dns.asn or '-' }} ({{ d.dns.hosting_org or '-' }})</td></tr>
+        <tr><td style="font-weight:700;">Registrar</td><td>{{ d.dns.registrar or '-' }}{% if d.dns.abuse_email %} | {{ d.dns.abuse_email }}{% endif %}</td></tr>
+        <tr><td style="font-weight:700;">Permalink arsip</td><td class="mono">{{ d.urlscan.permalink or '-' }}</td></tr>
+      </tbody>
+    </table>
+
+    <div class="shot-box">
+      {% if d.screenshots.main.data_uri %}
+        <img src="{{ d.screenshots.main.data_uri }}" alt="Screenshot 01" />
+      {% else %}
+        <div class="shot-placeholder">[ SCREENSHOT BELUM DILAMPIRKAN — SLOT 01 HALAMAN UTAMA ]</div>
+      {% endif %}
+      <div class="shot-caption">{{ d.screenshots.main.caption }} | {{ d.target_url }}</div>
+    </div>
+
+    <h2 class="sec-title">3. Elemen judi daring yang terverifikasi</h2>
+    <table class="data-table">
+      <tbody>
+        <tr><td style="width:140px;font-weight:700;">Kata kunci promosi</td><td>{{ (d.gambling_elements.promo_keywords or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Tabel / halaman RTP</td><td class="mono">{{ d.gambling_elements.rtp_url or '-' }} ({{ (d.gambling_elements.providers or ['-'])|join(', ') }})</td></tr>
+        <tr><td style="font-weight:700;">Deposit / Withdraw</td><td class="mono">{{ d.gambling_elements.deposit_url or '-' }} | {{ d.gambling_elements.withdraw_url or '-' }}</td></tr>
+        <tr><td style="font-weight:700;">Pasaran togel</td><td>{{ (d.gambling_elements.togel_markets or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Nominal terdeteksi</td><td>{{ d.gambling_elements.min_transaction_samples or '-' }}</td></tr>
+        <tr><td style="font-weight:700;">Live chat</td><td>{{ (d.gambling_elements.live_chat_widgets or ['-'])|join(', ') }}</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- PAGE 4: KLASTER OPERATOR & LINK ALTERNATIF -->
+  <section class="dossier-page" id="page-4">
+    <h2 class="sec-title">4. Klaster operator &amp; link alternatif</h2>
+    <p>
+      Pengelompokan klaster memadukan sinyal independen: konten/pelacak (favicon mmh3, tracker ID), sertifikat (SAN crt.sh), dan infrastruktur (NS pair / IP).
+    </p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width:34%;">Domain</th>
+          <th style="width:20%;">Favicon mmh3</th>
+          <th style="width:22%;">Tracker ID</th>
+          <th style="width:24%;">Kelas sinyal</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in (d.cluster_rows or [])[:12] %}
+        <tr>
+          <td class="mono">{{ row.domain }}</td>
+          <td class="mono">{{ row.favicon_mmh3 or '-' }}</td>
+          <td class="mono">{{ row.tracker_id or '-' }}</td>
+          <td>{{ row.signals or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" style="text-align:center;">Tidak ada anggota klaster tambahan.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <table class="data-table">
+      <tbody>
+        <tr><td style="width:130px;font-weight:700;">SAN sertifikat</td><td class="mono">{{ (d.crtsh.san_domains or ['-'])[:8]|join(', ') }} (diterbitkan {{ d.crtsh.issued_at or '-' }})</td></tr>
+        <tr><td style="font-weight:700;">NS pair</td><td class="mono">{{ (d.dns.ns_records or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Halaman /link-alternatif</td><td class="mono">{{ d.alt_links.alt_page_url or '-' }}</td></tr>
+        <tr><td style="font-weight:700;">APK / Play Store</td><td class="mono">{{ (d.alt_links.play_store_packages or d.alt_links.apk_links or ['-'])|join(', ') }}</td></tr>
+      </tbody>
+    </table>
+
+    <div class="note-italic">
+      Peringatan metodologis: NS pair dan IP dipakai sebagai sinyal kelas lemah pendukung, bukan bukti tunggal tanpa penguatan konten/sertifikat.
+    </div>
+
+    <div class="shot-box">
+      {% if d.screenshots.alt.data_uri %}
+        <img src="{{ d.screenshots.alt.data_uri }}" alt="Screenshot 02" />
+      {% else %}
+        <div class="shot-placeholder">[ SCREENSHOT SLOT 02 — HALAMAN LINK ALTERNATIF / MIRROR ]</div>
+      {% endif %}
+      <div class="shot-caption">{{ d.screenshots.alt.caption }}</div>
+    </div>
+  </section>
+
+  <!-- PAGE 5: INSTRUMEN PEMBAYARAN PUBLIK -->
+  <section class="dossier-page" id="page-5">
+    <h2 class="sec-title">5. Instrumen pembayaran (halaman deposit publik)</h2>
+    <p>
+      Data di bawah diperoleh dari halaman deposit publik (<span class="mono">{{ d.payments.deposit_page_url or '/deposit' }}</span>) tanpa bypass autentikasi.
+    </p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width:16%;">Metode</th>
+          <th style="width:34%;">Detail terpampang</th>
+          <th style="width:28%;">Atas nama</th>
+          <th style="width:22%;">Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inst in (d.payments.instruments or [])[:8] %}
+        <tr>
+          <td>{{ inst.method }}</td>
+          <td class="mono">{{ inst.detail }}</td>
+          <td>{{ inst.account_name or '-' }}</td>
+          <td>{{ inst.note or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" style="text-align:center;">Tidak ada instrumen pembayaran publik terdeteksi otomatis.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="shot-box">
+      {% if d.screenshots.deposit.data_uri %}
+        <img src="{{ d.screenshots.deposit.data_uri }}" alt="Screenshot 03" />
+      {% else %}
+        <div class="shot-placeholder">[ SCREENSHOT SLOT 03 — HALAMAN DEPOSIT PUBLIK ]</div>
+      {% endif %}
+      <div class="shot-caption">{{ d.screenshots.deposit.caption }}</div>
+    </div>
+
+    <table class="data-table">
+      <tbody>
+        <tr><td style="width:140px;font-weight:700;">NMID QRIS</td><td class="mono">{{ d.payments.qris.nmid or '-' }} {% if d.payments.qris.merchant_name %}({{ d.payments.qris.merchant_name }}){% endif %}</td></tr>
+        <tr><td style="font-weight:700;">Prefix VA</td><td class="mono">{{ d.payments.va_prefix or '-' }}</td></tr>
+        <tr><td style="font-weight:700;">Payment gateway</td><td>{{ d.payments.va_gateway_note or 'Belum teridentifikasi (ditandai SEMI bila dianalisis manual)' }}</td></tr>
+        <tr><td style="font-weight:700;">Mata uang</td><td>{{ d.payments.currency or 'IDR' }}</td></tr>
+      </tbody>
+    </table>
+    <div class="note-italic">
+      Catatan privasi: nama pemilik rekening/merchant merupakan data yang memang dipublikasikan secara terbuka di situs target.
+    </div>
+  </section>
+
+  <!-- PAGE 6: JARINGAN IKLAN, REDIRECT & KLAIM LEGAL -->
+  <section class="dossier-page" id="page-6">
+    <h2 class="sec-title">6. Jaringan iklan dan pelacak</h2>
+    <table class="data-table">
+      <tbody>
+        <tr><td style="width:150px;font-weight:700;">Google Analytics</td><td class="mono">{{ (d.trackers.google_analytics or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Google Tag Manager</td><td class="mono">{{ (d.trackers.google_tag_manager or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Google AdSense</td><td class="mono">{{ (d.trackers.google_adsense or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Meta Pixel</td><td class="mono">{{ (d.trackers.meta_pixel or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Ad-network terdeteksi</td><td class="mono">{{ (d.trackers.ad_networks or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Parameter afiliasi</td><td class="mono">{{ (d.trackers.affiliate_params or ['-'])|join(', ') }}</td></tr>
+      </tbody>
+    </table>
+
+    <h2 class="sec-title">7. Rantai pengalihan iklan (redirect chain)</h2>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width:45px;">Hop</th>
+          <th style="width:65px;">Status</th>
+          <th>URL</th>
+          <th style="width:110px;">Tracking</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for hop in (d.http.redirect_hops or [])[:6] %}
+        <tr>
+          <td class="mono">{{ hop.hop }}</td>
+          <td class="mono">{{ hop.status_code }}</td>
+          <td class="mono">{{ hop.url }}</td>
+          <td class="mono">{% if hop.clickid %}clickid={{ hop.clickid }}{% elif hop.ref %}ref={{ hop.ref }}{% else %}-{% endif %}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" style="text-align:center;">Tidak ada rantai redirect terdeteksi.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="shot-box">
+      {% if d.screenshots.ads.data_uri %}
+        <img src="{{ d.screenshots.ads.data_uri }}" alt="Screenshot 04" />
+      {% else %}
+        <div class="shot-placeholder">[ SCREENSHOT SLOT 04 — NETWORK / RANTAI REDIRECT IKLAN ]</div>
+      {% endif %}
+      <div class="shot-caption">{{ d.screenshots.ads.caption }}</div>
+    </div>
+
+    <h2 class="sec-title">8. Klaim legal yang tercantum</h2>
+    <table class="data-table">
+      <tbody>
+        <tr><td style="width:140px;font-weight:700;">Klaim lisensi</td><td>{{ d.legal_claims.license_claim or '-' }}</td></tr>
+        <tr><td style="font-weight:700;">Badge</td><td>{{ (d.legal_claims.badges or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Halaman ToS</td><td class="mono">{{ d.legal_claims.tos_url or '-' }}</td></tr>
+        <tr><td style="font-weight:700;">Catatan verifikasi</td><td>{{ d.legal_claims.discrepancy_note or 'Tidak ada klaim lisensi resmi yang dapat dicocokkan.' }}</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- PAGE 7: PEMERIKSAAN PUBLIK TAMBAHAN -->
+  <section class="dossier-page" id="page-7">
+    <h2 class="sec-title">9. Pemeriksaan publik tambahan (non-intrusif)</h2>
+    <p>
+      Pemeriksaan pada bagian ini dibatasi hanya pada berkas publik standar (<span class="mono">/sitemap.xml</span> dan <span class="mono">/robots.txt</span>)
+      tanpa melakukan probing berkas konfigurasi sensitif atau modifikasi server pihak ketiga.
+    </p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width:26%;">Target Publik</th>
+          <th style="width:16%;">Status HTTP</th>
+          <th>Keterangan</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono">/sitemap.xml</td>
+          <td class="mono">{{ d.sitemap.sitemap_status or '-' }}</td>
+          <td>Memuat {{ d.sitemap.sitemap_url_count or 0 }} URL terindeks di sitemap publik.</td>
+        </tr>
+        <tr>
+          <td class="mono">/robots.txt</td>
+          <td class="mono">{{ d.sitemap.robots_status or '-' }}</td>
+          <td>Kebijakan perayapan publik pada domain target.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    {% if d.sitemap.sample_urls %}
+    <h2 class="sec-title">Sampel URL dari /sitemap.xml</h2>
+    <pre class="code-block">{% for u in d.sitemap.sample_urls[:10] %}{{ u }}
+{% endfor %}</pre>
+    {% endif %}
+
+    {% if d.sitemap.robots_preview %}
+    <h2 class="sec-title">Cuplikan /robots.txt</h2>
+    <pre class="code-block">{{ d.sitemap.robots_preview }}</pre>
+    {% endif %}
+  </section>
+
+  <!-- PAGE 8: LAPORAN ABUSE, BASELINE EFEK & CATATAN PENUTUP -->
+  <section class="dossier-page" id="page-8">
+    <h2 class="sec-title">10. Laporan dan tindakan yang sudah dijalankan</h2>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width:20%;">Jalur</th>
+          <th style="width:28%;">Tujuan</th>
+          <th style="width:22%;">Ref ID</th>
+          <th style="width:30%;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ticket in (d.abuse_tickets or [])[:5] %}
+        <tr>
+          <td>{{ ticket.channel }}</td>
+          <td>{{ ticket.target or '-' }}</td>
+          <td class="mono">{{ ticket.ref_id or '-' }}</td>
+          <td>{{ ticket.status or '-' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" style="text-align:center;">Belum ada tiket abuse dicatat.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="shot-box">
+      {% if d.screenshots.abuse.data_uri %}
+        <img src="{{ d.screenshots.abuse.data_uri }}" alt="Screenshot 05" />
+      {% else %}
+        <div class="shot-placeholder">[ SCREENSHOT SLOT 05 — KONFIRMASI TIKET ABUSE ]</div>
+      {% endif %}
+      <div class="shot-caption">{{ d.screenshots.abuse.caption }}</div>
+    </div>
+
+    <h2 class="sec-title">11. Status efek pada saat submit (baseline)</h2>
+    <table class="data-table">
+      <tbody>
+        <tr><td style="width:130px;font-weight:700;">Safe Browsing</td><td>{{ d.baseline.safe_browsing }}</td></tr>
+        <tr><td style="font-weight:700;">Indeks Google</td><td>{{ d.baseline.google_index }}</td></tr>
+        <tr><td style="font-weight:700;">DNS</td><td>{{ d.baseline.dns_status }}</td></tr>
+        <tr><td style="font-weight:700;">Play Store</td><td>{{ d.baseline.play_store }}</td></tr>
+      </tbody>
+    </table>
+
+    <h2 class="sec-title">12. Catatan penutup</h2>
+    <div class="callout-box">
+      <strong>Pernyataan penutup.</strong> Seluruh bukti dalam dossier ini diperoleh secara pasif dari sumber publik
+      dan dilampirkan tanpa pemotongan atau modifikasi DOM. Penomoran halaman pada <span class="mono">claims.json</span>
+      telah disinkronkan secara otomatis terhadap tata letak dokumen PDF ini.
+      <br /><br />
+      {{ d.team }} | <span class="mono">{{ d.contact }}</span> | {{ d.submitted_at_human }}
+    </div>
+  </section>
+
+</body>
+</html>
