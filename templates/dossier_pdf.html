@@ -35,6 +35,18 @@
       break-after: auto;
     }
 
+    .dossier-page-flow {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    .dossier-page-flow .code-block {
+      white-space: pre-wrap;
+      word-break: break-all;
+      font-size: 7.5pt;
+      line-height: 1.3;
+    }
+
     .cover-top {
       text-align: center;
       margin-bottom: 10px;
@@ -231,6 +243,30 @@
       margin-top: 8px;
       font-size: 8.8pt;
     }
+
+    #page-6 .sec-title {
+      margin: 6px 0 3px 0;
+      font-size: 10pt;
+    }
+
+    #page-6 .data-table {
+      margin: 4px 0 6px 0;
+      font-size: 7.8pt;
+    }
+
+    #page-6 .data-table th,
+    #page-6 .data-table td {
+      padding: 3px 5px;
+    }
+
+    #page-6 .shot-box {
+      padding: 4px 6px;
+      margin: 4px 0 6px 0;
+    }
+
+    #page-6 .shot-box img {
+      max-height: 120px;
+    }
   </style>
 </head>
 <body>
@@ -336,7 +372,8 @@
       <tbody>
         <tr><td style="width:130px;font-weight:700;">IP publik</td><td class="mono">{{ (d.dns.a_records or ['-'])|join(', ') }}</td></tr>
         <tr><td style="font-weight:700;">ASN / Hosting</td><td>{{ d.dns.asn or '-' }} ({{ d.dns.hosting_org or '-' }})</td></tr>
-        <tr><td style="font-weight:700;">Registrar</td><td>{{ d.dns.registrar or '-' }}{% if d.dns.abuse_email %} | {{ d.dns.abuse_email }}{% endif %}</td></tr>
+        <tr><td style="font-weight:700;">Registrar</td><td>{{ d.dns.registrar or '-' }}{% if d.dns.registrar_iana_id %} (IANA #{{ d.dns.registrar_iana_id }}){% endif %}{% if d.dns.abuse_email %} | {{ d.dns.abuse_email }}{% endif %}{% if d.dns.abuse_phone %} | {{ d.dns.abuse_phone }}{% endif %}</td></tr>
+        <tr><td style="font-weight:700;">Status EPP / DNSSEC</td><td class="mono">{{ (d.dns.domain_status or ['-'])|join(', ') }} | DNSSEC: {{ 'signed' if d.dns.dnssec else 'unsigned' }}{% if d.dns.lookup_method %} ({{ d.dns.lookup_method }}){% endif %}</td></tr>
         <tr><td style="font-weight:700;">Permalink arsip</td><td class="mono">{{ d.urlscan.permalink or '-' }}</td></tr>
       </tbody>
     </table>
@@ -397,6 +434,7 @@
       <tbody>
         <tr><td style="width:130px;font-weight:700;">SAN sertifikat</td><td class="mono">{{ (d.crtsh.san_domains or ['-'])[:8]|join(', ') }} (diterbitkan {{ d.crtsh.issued_at or '-' }})</td></tr>
         <tr><td style="font-weight:700;">NS pair</td><td class="mono">{{ (d.dns.ns_records or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Infra &amp; Favicon Seed</td><td class="mono">IP: {{ (d.dns.a_records or ['-'])[:2]|join(', ') }} | {{ d.dns.asn or '-' }} | Registrar: {{ d.dns.registrar or '-' }} | mmh3: {{ d.favicon.mmh3_hash if d.favicon.mmh3_hash is not none else '-' }}</td></tr>
         <tr><td style="font-weight:700;">Halaman /link-alternatif</td><td class="mono">{{ d.alt_links.alt_page_url or '-' }}</td></tr>
         <tr><td style="font-weight:700;">APK / Play Store</td><td class="mono">{{ (d.alt_links.play_store_packages or d.alt_links.apk_links or ['-'])|join(', ') }}</td></tr>
       </tbody>
@@ -470,15 +508,14 @@
 
   <!-- PAGE 6: JARINGAN IKLAN, REDIRECT & KLAIM LEGAL -->
   <section class="dossier-page" id="page-6">
-    <h2 class="sec-title">6. Jaringan iklan dan pelacak</h2>
+    <h2 class="sec-title">6. Jaringan iklan, pelacak &amp; distribusi aplikasi</h2>
     <table class="data-table">
       <tbody>
-        <tr><td style="width:150px;font-weight:700;">Google Analytics</td><td class="mono">{{ (d.trackers.google_analytics or ['-'])|join(', ') }}</td></tr>
-        <tr><td style="font-weight:700;">Google Tag Manager</td><td class="mono">{{ (d.trackers.google_tag_manager or ['-'])|join(', ') }}</td></tr>
-        <tr><td style="font-weight:700;">Google AdSense</td><td class="mono">{{ (d.trackers.google_adsense or ['-'])|join(', ') }}</td></tr>
-        <tr><td style="font-weight:700;">Meta Pixel</td><td class="mono">{{ (d.trackers.meta_pixel or ['-'])|join(', ') }}</td></tr>
-        <tr><td style="font-weight:700;">Ad-network terdeteksi</td><td class="mono">{{ (d.trackers.ad_networks or ['-'])|join(', ') }}</td></tr>
-        <tr><td style="font-weight:700;">Parameter afiliasi</td><td class="mono">{{ (d.trackers.affiliate_params or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="width:155px;font-weight:700;">GA / GTM</td><td class="mono">GA: {{ (d.trackers.google_analytics or ['-'])|join(', ') }} | GTM: {{ (d.trackers.google_tag_manager or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">AdSense / Meta Pixel</td><td class="mono">AdSense: {{ (d.trackers.google_adsense or ['-'])|join(', ') }} | Pixel: {{ (d.trackers.meta_pixel or ['-'])|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">Ad-network &amp; Afiliasi</td><td class="mono">Net: {{ (d.trackers.ad_networks or ['-'])|join(', ') }} | Param: {{ (d.trackers.affiliate_params or ['-'])|join(', ') }} | rel: {{ (d.trackers.link_rel_attributes or ['-'])[:2]|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">URL Pelacak Teramati</td><td class="mono">{{ (d.trackers.tracker_urls or ['-'])[:3]|join(', ') }}</td></tr>
+        <tr><td style="font-weight:700;">APK / Play Store (ADS_STORE)</td><td class="mono">{{ (d.alt_links.apk_links or d.alt_links.play_store_packages or ['-'])[:2]|join(', ') }}</td></tr>
       </tbody>
     </table>
 
@@ -493,7 +530,7 @@
         </tr>
       </thead>
       <tbody>
-        {% for hop in (d.http.redirect_hops or [])[:6] %}
+        {% for hop in (d.http.redirect_hops or [])[:4] %}
         <tr>
           <td class="mono">{{ hop.hop }}</td>
           <td class="mono">{{ hop.status_code }}</td>
@@ -515,12 +552,12 @@
       <div class="shot-caption">{{ d.screenshots.ads.caption }}</div>
     </div>
 
-    <h2 class="sec-title">8. Klaim legal yang tercantum</h2>
+    <h2 class="sec-title">8. Klaim legal &amp; kontak publik</h2>
     <table class="data-table">
       <tbody>
-        <tr><td style="width:140px;font-weight:700;">Klaim lisensi</td><td>{{ d.legal_claims.license_claim or '-' }}</td></tr>
+        <tr><td style="width:155px;font-weight:700;">Klaim lisensi</td><td>{{ d.legal_claims.license_claim or '-' }}{% if d.legal_claims.entity_name %} ({{ d.legal_claims.entity_name }}){% endif %}</td></tr>
         <tr><td style="font-weight:700;">Badge</td><td>{{ (d.legal_claims.badges or ['-'])|join(', ') }}</td></tr>
-        <tr><td style="font-weight:700;">Halaman ToS</td><td class="mono">{{ d.legal_claims.tos_url or '-' }}</td></tr>
+        <tr><td style="font-weight:700;">Halaman ToS / Kontak</td><td class="mono">{{ d.legal_claims.tos_url or '-' }}{% if d.legal_claims.contact_links %} | {{ d.legal_claims.contact_links[:2]|join(', ') }}{% endif %}</td></tr>
         <tr><td style="font-weight:700;">Catatan verifikasi</td><td>{{ d.legal_claims.discrepancy_note or 'Tidak ada klaim lisensi resmi yang dapat dicocokkan.' }}</td></tr>
       </tbody>
     </table>
@@ -560,11 +597,45 @@
     <h2 class="sec-title">Sampel URL dari /sitemap.xml</h2>
     <pre class="code-block">{% for u in d.sitemap.sample_urls[:10] %}{{ u }}
 {% endfor %}</pre>
+    {% if d.sitemap.sample_urls|length > 10 %}
+    <div class="note-italic">
+      Menampilkan 10 URL pertama sebagai ringkasan. Daftar lengkap {{ d.sitemap.sample_urls|length }} URL dari <span class="mono">/sitemap.xml</span> dilampirkan pada Lampiran A mulai Halaman 9.
+    </div>
+    {% endif %}
     {% endif %}
 
     {% if d.sitemap.robots_preview %}
     <h2 class="sec-title">Cuplikan /robots.txt</h2>
     <pre class="code-block">{{ d.sitemap.robots_preview }}</pre>
+    {% endif %}
+
+    {% set rcpts = d.evidence_receipts or (d.dns.evidence_receipts if d.dns else []) %}
+    {% if rcpts %}
+    <h2 class="sec-title">Audit Trail Evidence Receipts (OSINT Pasif, SHA-256)</h2>
+    <table class="data-table" style="font-size:8pt;">
+      <thead>
+        <tr>
+          <th style="width:22%;">Receipt ID</th>
+          <th style="width:16%;">Sumber</th>
+          <th style="width:9%;">Status</th>
+          <th style="width:20%;">Waktu (WIB)</th>
+          <th style="width:18%;">SHA-256 (16 hex)</th>
+          <th style="width:15%;">Klaim</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rcpts[:8] %}
+        <tr>
+          <td class="mono">{{ r.receipt_id or '-' }}</td>
+          <td class="mono">{{ r.source_type or '-' }}</td>
+          <td>{{ 'OK' if r.ok else 'FAIL' }}{% if r.http_status %} ({{ r.http_status }}){% endif %}</td>
+          <td class="mono">{{ r.collected_at_wib or '-' }}</td>
+          <td class="mono">{{ (r.sha256 or '')[:16] or '-' }}</td>
+          <td class="mono">{{ (r.claims_supported or ['-'])|join(', ') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
     {% endif %}
   </section>
 
@@ -608,7 +679,7 @@
       <tbody>
         <tr><td style="width:130px;font-weight:700;">Safe Browsing</td><td>{{ d.baseline.safe_browsing }}</td></tr>
         <tr><td style="font-weight:700;">Indeks Google</td><td>{{ d.baseline.google_index }}</td></tr>
-        <tr><td style="font-weight:700;">DNS</td><td>{{ d.baseline.dns_status }}</td></tr>
+        <tr><td style="font-weight:700;">DNS</td><td>{{ d.baseline.dns_status }}{% if d.dns and d.dns.takedown_signals and d.dns.takedown_signals.is_likely_taken_down %} | Sinyal takedown: {{ 'NXDOMAIN' if d.dns.takedown_signals.nxdomain else '' }}{% if d.dns.takedown_signals.hold_statuses %} ({{ d.dns.takedown_signals.hold_statuses|join(', ') }}){% endif %}{% endif %}</td></tr>
         <tr><td style="font-weight:700;">Play Store</td><td>{{ d.baseline.play_store }}</td></tr>
       </tbody>
     </table>
@@ -622,6 +693,16 @@
       {{ d.team }} | <span class="mono">{{ d.contact }}</span> | {{ d.submitted_at_human }}
     </div>
   </section>
+
+  {% if d.sitemap.sample_urls and d.sitemap.sample_urls|length > 10 %}
+  <!-- LAMPIRAN A: DAFTAR LENGKAP URL SITEMAP (PAGE 9+) -->
+  <section class="dossier-page-flow" id="page-appendix-sitemap">
+    <h2 class="sec-title">Lampiran A. Daftar lengkap URL /sitemap.xml ({{ d.sitemap.sample_urls|length }} URL)</h2>
+    <p>Seluruh URL publik yang tercantum pada <span class="mono">/sitemap.xml</span> saat pemeriksaan pasif berlangsung.</p>
+    <pre class="code-block">{% for u in d.sitemap.sample_urls %}{{ loop.index }}. {{ u }}
+{% endfor %}</pre>
+  </section>
+  {% endif %}
 
 </body>
 </html>

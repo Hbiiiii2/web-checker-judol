@@ -131,6 +131,7 @@ def _sample_dossier_payload() -> dict:
         "abuse_tickets": [
             {"channel": "Abuse hosting", "target": "IDCloudHost", "ref_id": "HS-2291-XYZ", "status": "Terkirim 5 Des 16:02 WIB"},
             {"channel": "Abuse registrar", "target": "Namecheap", "ref_id": "NC-77120", "status": "Terkirim 5 Des 16:10 WIB"},
+            {"channel": "Komdigi / Aduan Konten", "target": "Kementerian Komdigi RI", "ref_id": "KMD-2026-001", "status": "Terkirim 5 Des 16:15 WIB"},
         ],
         "baseline": {
             "safe_browsing": "Belum ditandai saat submit.",
@@ -224,12 +225,14 @@ class TestDossierSystem(unittest.TestCase):
     def test_compute_claims_cap_and_ref_id(self):
         payload = _sample_dossier_payload()
         computed = compute_claims_and_scores(payload)
-        self.assertEqual(computed["raw_total"], 29)
+        self.assertEqual(computed["raw_total"], 48)
         self.assertEqual(computed["capped_total"], 20)
         self.assertTrue(computed["is_capped"])
         act_entry = [c for c in computed["claims_json"]["claims"] if c["item_code"] == "ACT_TICKET"][0]
         self.assertEqual(act_entry["ref_id"], "HS-2291-XYZ")
         self.assertEqual(act_entry["evidence_page"], SECTION_PAGE_MAP["abuse"])
+        aduan_entry = [c for c in computed["claims_json"]["claims"] if c["item_code"] == "ACT_ADUAN"][0]
+        self.assertEqual(aduan_entry["ref_id"], "KMD-2026-001")
 
     def test_build_dossier_artifacts_pdf_and_zip(self):
         payload = _sample_dossier_payload()
@@ -281,6 +284,9 @@ class TestDossierSystem(unittest.TestCase):
         self.assertEqual(reg_dr["language"], "en")
         self.assertIn("contoh-slot123.xyz", reg_dr["body"])
 
+        for slot in ("main", "alt", "deposit", "ads", "abuse"):
+            payload["screenshots"][slot]["data_uri"] = "data:image/png;base64,iVBORw0KGgo="
+
         preflight_ok = validate_dossier_preflight(payload)
         self.assertTrue(preflight_ok["ready"])
         self.assertEqual(preflight_ok["errors"], [])
@@ -311,6 +317,8 @@ class TestDossierSystem(unittest.TestCase):
         # Test abuse drafts & HTML preview endpoints
         payload = _sample_dossier_payload()
         payload["submission_id"] = "SUB-FLASKTEST"
+        for slot in ("main", "alt", "deposit", "ads", "abuse"):
+            payload["screenshots"][slot]["data_uri"] = "data:image/png;base64,iVBORw0KGgo="
 
         r_drafts = client.post("/api/dossier/abuse-drafts", json=payload)
         self.assertEqual(r_drafts.status_code, 200)

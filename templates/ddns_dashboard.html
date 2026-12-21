@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DDNS Blocker Dashboard — Jagantara AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --navy: #0A1F38;
+      --gold: #D89B2B;
+      --bg: #F5F7FA;
+      --card: #FFFFFF;
+      --border: #E5EAF0;
+      --text-pri: #111827;
+      --text-sec: #6B7280;
+      --danger: #EF4444;
+      --success: #10B981;
+      --shadow-sm: 0 1px 3px rgba(10,31,56,0.06), 0 1px 2px rgba(10,31,56,0.04);
+    }
+    body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--text-pri); min-height: 100vh; display: flex; flex-direction: column; }
+    nav {
+      position: sticky; top: 0; z-index: 60; background: var(--navy); border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .nav-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .nav-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #fff; font-weight: 700; font-size: 18px; }
+    .nav-brand span { color: var(--gold); }
+    .btn-nav { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.14); text-decoration: none; padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .btn-nav:hover { background: rgba(255,255,255,0.18); }
+    main { max-width: 1000px; width: 100%; margin: 0 auto; padding: 24px 18px 72px; flex: 1; }
+    .page-header { margin-bottom: 24px; }
+    .page-header h1 { font-size: 25px; color: var(--navy); letter-spacing: -0.4px; margin-bottom: 5px; }
+    .page-header p { color: var(--text-sec); font-size: 13.5px; line-height: 1.5; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: var(--shadow-sm); margin-bottom: 16px; }
+    .card-title { font-size: 15.5px; font-weight: 700; color: var(--navy); margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+    .pill.ok { background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
+    .pill.warn { background: #FFFBEB; color: #92400E; border: 1px solid #FDE68A; }
+    .pill.err { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    th { background: #F8FAFC; font-weight: 600; color: var(--navy); }
+    tr:nth-child(even) { background: #F8FAFC; }
+    .mono { font-family: 'DM Mono', monospace; font-size: 12px; }
+    .empty { color: var(--text-sec); font-style: italic; }
+    .note { font-size: 12px; color: var(--text-sec); margin-top: 8px; }
+    .refresh { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-left">
+      <a href="/" class="nav-brand">Jagantara<span>.AI</span></a>
+      <a href="/" class="btn-nav">← Home</a>
+      <a href="/dossier" class="btn-nav">Dossier OSINT</a>
+    </div>
+    <div class="nav-actions"></div>
+  </nav>
+
+  <main>
+    <div class="page-header">
+      <h1>DDNS Blocker Dashboard</h1>
+      <p>Pantau domain yang dipantau, lihat IP yang terdeteksi, dan aturan iptables yang aktif.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Domain & Status</div>
+      <table>
+        <tr><th style="width:220px;">Domain yang Dipantau</th><td class="mono">{{ domain }}</td></tr>
+        <tr><th>State File</th><td class="mono">.ddns_state.json</td></tr>
+        <tr><th>Last Run</th><td class="mono">{{ last_run or 'Belum pernah dijalankan' }}</td></tr>
+        <tr><th>IP Terakhir Diketahui</th><td>
+          {% if previous_ips %}
+            <ul style="margin:0;padding-left:18px;">
+              {% for ip in previous_ips %}
+                <li class="mono">{{ ip }}</li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <span class="empty">Belum ada IP tercatat</span>
+          {% endif %}
+        </td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Aturan iptables INPUT (DROP)</div>
+      {% if iptables_rules %}
+        <table>
+          <thead><tr><th style="width:60px;">No</th><th>Rule</th></tr></thead>
+          <tbody>
+            {% for rule in iptables_rules %}
+              <tr><td class="mono">{{ loop.index }}</td><td class="mono">{{ rule }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <span class="empty">Tidak ada aturan DROP aktif (atau tidak bisa membaca iptables).</span>
+      {% endif %}
+    </div>
+
+    <div class="card refresh">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="pill {{ 'ok' if previous_ips else 'warn' }}">
+          {% if previous_ips %} {{ previous_ips|length }} IP tercatat {% else %} Belum ada data {% endif %}
+        </span>
+        <button onclick="location.reload()" class="btn-nav">Refresh</button>
+      </div>
+      <div class="note">Catatan: Dashboard ini hanya <b>read-only</b>. Untuk menambahkan domain baru atau mengubah allowlist, edit file <code>.env</code> dan restart layanan.</div>
+    </div>
+  </main>
+</body>
+</html>

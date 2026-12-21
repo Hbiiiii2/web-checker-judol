@@ -8,6 +8,7 @@ import ipaddress
 import os
 import re
 import socket
+import ssl
 import uuid
 from typing import Any
 from urllib.parse import parse_qs, urljoin, urlparse
@@ -18,6 +19,11 @@ from bs4 import BeautifulSoup
 from PIL import Image, ImageDraw, ImageFont
 
 from predict import KNOWN_JUDOL_AD_NETWORKS
+from registrar_osint import (
+    collect_registrar_intelligence,
+    match_registrar_abuse_portal,
+    query_ip_rdap_abuse,
+)
 
 WIB_TZ = dt.timezone(dt.timedelta(hours=7), name="WIB")
 
@@ -396,155 +402,89 @@ def collect_http_and_redirects(url: str, timeout: int = 10) -> dict[str, Any]:
 
 def collect_ip_abuse_contact(ip: str, timeout: int = 6) -> str:
     """Query RDAP IP endpoint for best-effort abuse email address."""
-    if not ip:
-        return ""
-    try:
-        r = requests.get(f"https://rdap.org/ip/{ip}", timeout=timeout)
-        if not r.ok:
-            return ""
-        rj = r.json()
-        for ent in rj.get("entities") or []:
-            roles = [str(role).lower() for role in (ent.get("roles") or [])]
-            vcard = (ent.get("vcardArray") or [None, []])[1]
-            if "abuse" in roles:
-                for prop in vcard:
-                    if isinstance(prop, list) and len(prop) >= 4 and prop[0] == "email":
-                        return str(prop[3]).strip()
-            for sub_ent in ent.get("entities") or []:
-                sub_roles = [str(role).lower() for role in (sub_ent.get("roles") or [])]
-                if "abuse" in sub_roles:
-                    sub_vcard = (sub_ent.get("vcardArray") or [None, []])[1]
-                    for prop in sub_vcard:
-                        if isinstance(prop, list) and len(prop) >= 4 and prop[0] == "email":
-                            return str(prop[3]).strip()
-    except Exception:
-        return ""
-    return ""
+    email, _ = query_ip_rdap_abuse(ip, timeout=timeout)
+    return email
 
 
 def collect_dns_and_rdap(domain: str, timeout: int = 8) -> dict[str, Any]:
-    """Query Google DNS-over-HTTPS (A/NS), RDAP registrar data, and ipinfo ASN."""
-    data: dict[str, Any] = {
-        "a_records": [],
-        "ns_records": [],
-        "asn": "",
-        "hosting_org": "",
-        "ip_abuse_email": "",
-        "registrar": "",
-        "abuse_email": "",
-        "created_date": "",
-        "updated_date": "",
-        "dns_block": "",
-        "error": "",
-    }
+    """Query Google DNS-over-HTTPS (A/NS), IANA RDAP/WHOIS registrar data, and ipinfo ASN."""
+    return collect_registrar_intelligence(domain, timeout=timeout)
+
+
+def collect_tls_cert_san(domain: str, timeout: int = 5) -> dict[str, Any]:
+    """Perform a passive TLS handshake on port 443 to read live certificate SANs."""
+    res: dict[str, Any] = {"san_domains": [], "issued_at": "", "expires_at": "", "issuer": ""}
     if not domain:
-        return data
-
-    # Check if domain is already an IP
-    is_ip = False
+        return res
     try:
-        ipaddress.ip_address(domain)
-        is_ip = True
-        data["a_records"] = [domain]
-    except ValueError:
-        is_ip = False
+        ctx = ssl.create_default_context()
+        with socket.create_connection((domain, 443), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            with ctx.wrap_socket(sock, server_hostname=domain) as ssock:
+                cert = ssock.getpeercert() or {}
+        san_list: list[str] = []
+        for kind, val in cert.get("subjectAltName") or ():
+            if str(kind).upper() == "DNS":
+                cleaned = str(val).strip().lower()
+                if cleaned and cleaned not in san_list:
+                    san_list.append(cleaned)
+        res["san_domains"] = san_list[:20]
+        res["issued_at"] = str(cert.get("notBefore") or "")[:24]
+        res["expires_at"] = str(cert.get("notAfter") or "")[:24]
+        issuer_parts = []
+        for rdn in cert.get("issuer") or ():
+            for k, v in rdn:
+                if k in ("organizationName", "commonName"):
+                    issuer_parts.append(str(v))
+        res["issuer"] = ", ".join(issuer_parts)[:120]
+    except Exception:
+        pass
+    return res
 
-    if not is_ip:
-        for rtype, key in (("A", "a_records"), ("NS", "ns_records")):
-            try:
-                r = requests.get(
-                    "https://dns.google/resolve",
-                    params={"name": domain, "type": rtype},
-                    timeout=timeout,
-                )
-                if r.ok:
-                    payload = r.json()
-                    answers = payload.get("Answer") or []
-                    vals = [
-                        str(ans.get("data", "")).strip()
-                        for ans in answers
-                        if ans.get("data")
-                    ]
-                    if rtype == "A":
-                        vals = [v for v in vals if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", v)]
-                    data[key] = list(dict.fromkeys(vals))
-            except Exception:
-                pass
 
-        if not data["a_records"]:
-            try:
-                infos = socket.getaddrinfo(domain, None, socket.AF_INET)
-                ips = [item[4][0] for item in infos if item[4]]
-                data["a_records"] = list(dict.fromkeys(ips))
-            except Exception:
-                pass
-
-        # RDAP domain lookup
-        try:
-            rdap = requests.get(f"https://rdap.org/domain/{domain}", timeout=timeout)
-            if rdap.ok:
-                rj = rdap.json()
-                for ev in rj.get("events") or []:
-                    action = (ev.get("eventAction") or "").lower()
-                    ev_date = ev.get("eventDate") or ""
-                    if action == "registration" and not data["created_date"]:
-                        data["created_date"] = ev_date
-                    elif action in ("last changed", "last update of rdap database") and not data["updated_date"]:
-                        data["updated_date"] = ev_date
-
-                for ent in rj.get("entities") or []:
-                    roles = [str(r).lower() for r in (ent.get("roles") or [])]
-                    vcard = (ent.get("vcardArray") or [None, []])[1]
-                    if "registrar" in roles:
-                        for prop in vcard:
-                            if isinstance(prop, list) and len(prop) >= 4 and prop[0] == "fn":
-                                data["registrar"] = str(prop[3]).strip()
-                    for sub_ent in ent.get("entities") or []:
-                        sub_roles = [str(r).lower() for r in (sub_ent.get("roles") or [])]
-                        if "abuse" in sub_roles:
-                            sub_vcard = (sub_ent.get("vcardArray") or [None, []])[1]
-                            for prop in sub_vcard:
-                                if isinstance(prop, list) and len(prop) >= 4 and prop[0] == "email":
-                                    data["abuse_email"] = str(prop[3]).strip()
-                    if "abuse" in roles and not data["abuse_email"]:
-                        for prop in vcard:
-                            if isinstance(prop, list) and len(prop) >= 4 and prop[0] == "email":
-                                data["abuse_email"] = str(prop[3]).strip()
-        except Exception:
-            pass
-        data["ip_abuse_email"] = collect_ip_abuse_contact(first_ip, timeout=min(timeout, 6))
-
-    if data["a_records"]:
-        first_ip = data["a_records"][0]
-        try:
-            ip_resp = requests.get(f"https://ipinfo.io/{first_ip}/json", timeout=timeout)
-            if ip_resp.ok:
-                ij = ip_resp.json()
-                org = str(ij.get("org") or "").strip()
-                if org:
-                    parts = org.split(" ", 1)
-                    data["asn"] = parts[0] if parts[0].startswith("AS") else org
-                    data["hosting_org"] = parts[1] if len(parts) > 1 else org
-        except Exception:
-            pass
-        data["ip_abuse_email"] = collect_ip_abuse_contact(first_ip, timeout=min(timeout, 6))
-
-    lines = [
-        f"$ dig +short A {domain}",
-        *(data["a_records"] or ["(tidak terdeteksi)"]),
-        f"$ dig +short NS {domain}",
-        *(data["ns_records"] or ["(tidak terdeteksi)"]),
-        f"$ whois {domain} | grep -Ei 'registrar|created|updated'",
-        f"Registrar: {data['registrar'] or '-'}",
-        f"Creation Date: {data['created_date'] or '-'}",
-        f"Updated Date: {data['updated_date'] or '-'}",
-    ]
-    data["dns_block"] = "\n".join(lines)
-    return data
+def _is_non_cluster_infra_host(host: str) -> bool:
+    low = (host or "").strip().lower().lstrip("*.")
+    if not low or "." not in low:
+        return True
+    skip_suffixes = (
+        "amazonaws.com",
+        "cloudfront.net",
+        "storage.googleapis.com",
+        "googleapis.com",
+        "gstatic.com",
+        "google.com",
+        "cloudflare.com",
+        "cloudflare.net",
+        "r2.dev",
+        "blob.core.windows.net",
+        "github.com",
+        "githubusercontent.com",
+        "facebook.com",
+        "instagram.com",
+        "twitter.com",
+        "x.com",
+        "youtube.com",
+        "whatsapp.com",
+        "wa.me",
+        "t.me",
+        "telegram.me",
+        "play.google.com",
+        "apple.com",
+        "w3.org",
+        "schema.org",
+        "amazonaws.com",
+        "cloudfront.net",
+        "storage.googleapis.com",
+        "r2.dev",
+        "blob.core.windows.net",
+        "mediafire.com",
+        "drive.google.com",
+    )
+    return any(low == s or low.endswith("." + s) for s in skip_suffixes)
 
 
 def collect_crtsh_san(domain: str, timeout: int = 10) -> dict[str, Any]:
-    """Query crt.sh certificate transparency logs for SAN domains."""
+    """Query crt.sh certificate transparency logs and live TLS SANs."""
     res: dict[str, Any] = {
         "san_domains": [],
         "issued_at": "",
@@ -554,6 +494,13 @@ def collect_crtsh_san(domain: str, timeout: int = 10) -> dict[str, Any]:
     }
     if not domain:
         return res
+
+    seen: list[str] = []
+
+    def _add_san(cand_raw: str) -> None:
+        cand = cand_raw.strip().lower()
+        if cand and not _is_non_cluster_infra_host(cand) and cand not in seen:
+            seen.append(cand)
 
     try:
         r = requests.get(
@@ -565,23 +512,97 @@ def collect_crtsh_san(domain: str, timeout: int = 10) -> dict[str, Any]:
         if r.ok:
             entries = r.json()
             if isinstance(entries, list) and entries:
-                # Pick latest entry
                 latest = entries[0]
                 res["issued_at"] = str(latest.get("not_before") or "")[:10]
                 res["expires_at"] = str(latest.get("not_after") or "")[:10]
                 res["issuer"] = str(latest.get("issuer_name") or "")[:120]
-
-                seen: list[str] = []
                 for entry in entries[:15]:
                     name_val = str(entry.get("name_value") or "")
                     for line in name_val.splitlines():
-                        cand = line.strip().lower()
-                        if cand and cand not in seen:
-                            seen.append(cand)
-                res["san_domains"] = seen[:20]
+                        _add_san(line)
     except Exception as exc:
         res["error"] = str(exc)
+
+    # Merge live TLS certificate SANs as resilient fallback / supplement
+    tls_info = collect_tls_cert_san(domain, timeout=min(timeout, 5))
+    for san in tls_info.get("san_domains") or []:
+        _add_san(san)
+    if not res["issued_at"] and tls_info.get("issued_at"):
+        res["issued_at"] = tls_info["issued_at"]
+    if not res["expires_at"] and tls_info.get("expires_at"):
+        res["expires_at"] = tls_info["expires_at"]
+    if not res["issuer"] and tls_info.get("issuer"):
+        res["issuer"] = tls_info["issuer"]
+
+    # If still fewer than 3 SAN domains and brand label is distinctive (>=6 chars), search crt.sh brand wildcard
+    seed_clean = domain[4:] if domain.startswith("www.") else domain
+    brand_root = seed_clean.split(".", 1)[0]
+    if len(seen) < 3 and len(brand_root) >= 6:
+        try:
+            rb = requests.get(
+                "https://crt.sh/",
+                params={"q": f"{brand_root}%", "output": "json"},
+                headers={"Accept": "application/json"},
+                timeout=min(timeout, 6),
+            )
+            if rb.ok and isinstance(rb.json(), list):
+                for entry in rb.json()[:20]:
+                    for line in str(entry.get("name_value") or "").splitlines():
+                        _add_san(line)
+                        if len(seen) >= 20:
+                            break
+                    if len(seen) >= 20:
+                        break
+        except Exception:
+            pass
+
+    res["san_domains"] = seen[:20]
     return res
+
+
+def collect_urlscan_cluster_domains(
+    domain: str,
+    tracker_ids: list[str] | None = None,
+    timeout: int = 8,
+) -> dict[str, list[str]]:
+    """Query public urlscan.io for sibling domains sharing tracker IDs or brand pattern."""
+    out: dict[str, list[str]] = {"tracker_matches": [], "brand_matches": []}
+    if not domain:
+        return out
+    seed_clean = domain[4:] if domain.startswith("www.") else domain
+
+    def _query_urlscan(q_str: str, dest_key: str) -> None:
+        try:
+            r = requests.get(
+                "https://urlscan.io/api/v1/search/",
+                params={"q": q_str, "size": 10},
+                timeout=timeout,
+            )
+            if not r.ok:
+                return
+            for item in (r.json() or {}).get("results") or []:
+                pg_dom = str((item.get("page") or {}).get("domain") or "").strip().lower()
+                if pg_dom.startswith("www."):
+                    pg_dom = pg_dom[4:]
+                if (
+                    pg_dom
+                    and pg_dom != seed_clean
+                    and not _is_non_cluster_infra_host(pg_dom)
+                    and pg_dom not in out[dest_key]
+                ):
+                    out[dest_key].append(pg_dom)
+        except Exception:
+            pass
+
+    clean_tids = [str(t).strip() for t in (tracker_ids or []) if str(t).strip() and str(t).strip() != "-"]
+    if clean_tids:
+        _query_urlscan(f'"{clean_tids[0]}"', "tracker_matches")
+
+    brand_root = seed_clean.split(".", 1)[0]
+    if len(brand_root) >= 6:
+        _query_urlscan(f"page.domain:*{brand_root}*", "brand_matches")
+
+    return out
 
 
 def collect_urlscan_archive(domain: str, timeout: int = 10) -> dict[str, Any]:
@@ -703,12 +724,34 @@ def extract_trackers_and_ads(html: str, base_url: str) -> dict[str, Any]:
         )
     )
 
-    script_srcs = [str(s.get("src") or "").lower() for s in soup.find_all("script") if s.get("src")]
+    script_srcs = [str(s.get("src") or "") for s in soup.find_all("script") if s.get("src")]
+    iframe_srcs = [str(f.get("src") or "") for f in soup.find_all("iframe") if f.get("src")]
     ad_networks = []
-    for src in script_srcs:
+    tracker_urls: list[str] = []
+    tracker_domains = (
+        "googletagmanager.com",
+        "google-analytics.com",
+        "googlesyndication.com",
+        "doubleclick.net",
+        "connect.facebook.net",
+        "facebook.com/tr",
+        "analytics.tiktok.com",
+        "clarity.ms",
+        "hotjar.com",
+        "histats.com",
+        "cloudflareinsights.com",
+        "tawk.to",
+        "livechatinc.com",
+    )
+    for src in [*script_srcs, *iframe_srcs]:
+        low = src.lower()
         for net in KNOWN_JUDOL_AD_NETWORKS:
-            if net in src and net not in ad_networks:
+            if net in low and net not in ad_networks:
                 ad_networks.append(net)
+        if any(td in low for td in (*tracker_domains, *KNOWN_JUDOL_AD_NETWORKS)):
+            abs_src = urljoin(base_url, src)
+            if abs_src not in tracker_urls and len(tracker_urls) < 10:
+                tracker_urls.append(abs_src)
 
     affiliate_params: list[str] = []
     rel_attrs: list[str] = []
@@ -731,6 +774,7 @@ def extract_trackers_and_ads(html: str, base_url: str) -> dict[str, Any]:
         "ad_networks": ad_networks,
         "affiliate_params": affiliate_params,
         "link_rel_attributes": rel_attrs[:5],
+        "tracker_urls": tracker_urls,
     }
 
 
@@ -746,9 +790,65 @@ def extract_alt_links_and_apk(soup: BeautifulSoup | None, base_url: str, timeout
         return res
 
     base_host = (urlparse(base_url).netloc or "").split(":")[0].lower()
+    seed_label = base_host[4:] if base_host.startswith("www.") else base_host
+    brand_root = seed_label.split(".", 1)[0]
+    brand_token = brand_root if len(brand_root) >= 5 else ""
+
+    benign_hosts = (
+        "google.com",
+        "googleapis.com",
+        "gstatic.com",
+        "cloudflare.com",
+        "facebook.com",
+        "fb.com",
+        "instagram.com",
+        "twitter.com",
+        "x.com",
+        "youtube.com",
+        "youtu.be",
+        "whatsapp.com",
+        "wa.me",
+        "t.me",
+        "telegram.me",
+        "play.google.com",
+        "apple.com",
+        "w3.org",
+        "schema.org",
+        "amazonaws.com",
+        "cloudfront.net",
+        "storage.googleapis.com",
+        "r2.dev",
+        "blob.core.windows.net",
+        "github.com",
+        "githubusercontent.com",
+        "mediafire.com",
+        "drive.google.com",
+    )
+    aggregator_hosts = ("linktr.ee", "heylink.me", "bio.link", "beacons.ai", "taplink.cc")
+    mirror_tokens = (
+        "slot",
+        "gacor",
+        "hoki",
+        "togel",
+        "login",
+        "rtp",
+        "win",
+        "apk",
+        "maxwin",
+        "daftar",
+        "alternatif",
+        "mirror",
+        "jp",
+        "bet",
+        "vip",
+    )
+
     mirrors: list[str] = []
     apk_links: list[str] = []
     packages: list[str] = []
+
+    def _is_benign_external(host: str) -> bool:
+        return any(host == bh or host.endswith("." + bh) for bh in benign_hosts)
 
     def scan_soup_links(target_soup: BeautifulSoup) -> None:
         for a in target_soup.find_all("a", href=True):
@@ -769,7 +869,13 @@ def extract_alt_links_and_apk(soup: BeautifulSoup | None, base_url: str, timeout
                 if pkg and pkg not in packages:
                     packages.append(pkg)
             if host and host != base_host and parsed.scheme in ("http", "https"):
-                if any(tok in host for tok in ("slot", "gacor", "hoki", "togel", "login", "rtp", "win", "apk", "maxwin")):
+                if _is_benign_external(host):
+                    continue
+                is_brand_match = bool(brand_token and brand_token in host)
+                is_agg_match = any(host == ag or host.endswith("." + ag) for ag in aggregator_hosts)
+                is_token_match = any(tok in host for tok in mirror_tokens)
+                is_label_mirror = "alternatif" in label or "mirror" in label or "link cadangan" in label
+                if is_brand_match or is_agg_match or is_token_match or is_label_mirror:
                     if host not in mirrors:
                         mirrors.append(host)
 
@@ -783,7 +889,6 @@ def extract_alt_links_and_apk(soup: BeautifulSoup | None, base_url: str, timeout
                 scan_soup_links(alt_soup)
         except Exception:
             pass
-        data["ip_abuse_email"] = collect_ip_abuse_contact(first_ip, timeout=min(timeout, 6))
 
     res["mirror_domains"] = mirrors[:25]
     res["apk_links"] = apk_links[:10]
@@ -965,35 +1070,75 @@ def extract_public_payments(soup: BeautifulSoup | None, base_url: str, timeout: 
 
 
 def extract_legal_claims(soup: BeautifulSoup | None) -> dict[str, Any]:
-    """Extract self-claimed licenses, badges, ToS link, and entity strings."""
+    """Extract self-claimed licenses, badges (text + img alt/src), ToS link, entity, and contacts."""
     if soup is None:
         return {
             "license_claim": "",
             "badges": [],
             "tos_url": "",
             "entity_name": "",
+            "contact_links": [],
             "discrepancy_note": "",
         }
 
     text = soup.get_text(" ", strip=True)
-    text_lower = text.lower()
+    img_tokens = " ".join(
+        f"{img.get('alt') or ''} {img.get('title') or ''} {img.get('src') or ''}"
+        for img in soup.find_all("img")
+    )
+    combined_lower = f"{text} {img_tokens}".lower()
+
     license_claims = []
-    for lic in ("PAGCOR", "Curacao", "Curaçao", "MGA", "Isle of Man", "BMM Testlabs", "iTech Labs"):
-        if lic.lower() in text_lower:
+    for lic in (
+        "PAGCOR",
+        "Curacao",
+        "Curaçao",
+        "MGA",
+        "Isle of Man",
+        "BMM Testlabs",
+        "iTech Labs",
+        "Gaming Labs",
+        "First Cagayan",
+        "NexusEngine",
+        "IDNPlay",
+        "IDN Poker",
+    ):
+        if lic.lower() in combined_lower:
             license_claims.append(lic)
 
-    badges = []
-    for b in ("18+", "21+", "Certified RNG", "SSL Secured", "Fair Play"):
-        if b.lower() in text_lower:
-            badges.append(b)
+    badges: list[str] = []
+    badge_patterns = (
+        ("18+", ("18+", "18plus", "18-plus")),
+        ("21+", ("21+", "21plus")),
+        ("Certified RNG", ("certified rng", "rng certified")),
+        ("SSL Secured", ("ssl secured", "ssl-secured")),
+        ("Fair Play", ("fair play", "fairplay")),
+        ("Responsible Gaming", ("responsible gaming", "begambleaware")),
+    )
+    for label, pats in badge_patterns:
+        if any(p in combined_lower for p in pats) and label not in badges:
+            badges.append(label)
 
     tos_url = ""
+    contact_links: list[str] = []
     for a in soup.find_all("a", href=True):
-        href = str(a.get("href") or "")
+        href = str(a.get("href") or "").strip()
         lbl = a.get_text(" ", strip=True).lower()
-        if any(tok in href.lower() or tok in lbl for tok in ("/terms", "/tos", "syarat", "ketentuan")):
+        href_low = href.lower()
+        if not tos_url and any(tok in href_low or tok in lbl for tok in ("/terms", "/tos", "syarat", "ketentuan", "rules", "peraturan")):
             tos_url = href
-            break
+        if any(tok in href_low for tok in ("wa.me/", "api.whatsapp.com", "t.me/", "mailto:", "livechat", "tawk.to")):
+            if href not in contact_links and len(contact_links) < 4:
+                contact_links.append(href)
+
+    entity_name = ""
+    m_ent = re.search(
+        r"(?:©|copyright)\s*(?:20\d\d(?:\s*-\s*20\d\d)?)?\s*([A-Za-z0-9 .,&'_-]{3,50})",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if m_ent:
+        entity_name = m_ent.group(1).strip(" .,-|")
 
     discrepancy = ""
     if license_claims:
@@ -1006,7 +1151,8 @@ def extract_legal_claims(soup: BeautifulSoup | None) -> dict[str, Any]:
         "license_claim": ", ".join(license_claims) if license_claims else "Tidak mencantumkan lisensi resmi",
         "badges": badges,
         "tos_url": tos_url,
-        "entity_name": "",
+        "entity_name": entity_name,
+        "contact_links": contact_links,
         "discrepancy_note": discrepancy,
     }
 
@@ -1028,9 +1174,9 @@ def collect_public_sitemap(base_url: str, timeout: int = 8) -> dict[str, Any]:
         r = requests.get(sitemap_url, headers=DEFAULT_HEADERS, timeout=timeout)
         res["sitemap_status"] = r.status_code
         if r.ok and "<loc>" in r.text:
-            locs = re.findall(r"<loc>(.*?)</loc>", r.text, flags=re.IGNORECASE)
+            locs = [u.strip() for u in re.findall(r"<loc>(.*?)</loc>", r.text, flags=re.IGNORECASE) if u.strip()]
             res["sitemap_url_count"] = len(locs)
-            res["sample_urls"] = [u.strip() for u in locs[:10]]
+            res["sample_urls"] = locs
     except Exception:
         pass
 
@@ -1068,8 +1214,9 @@ def capture_dossier_screenshot(
     filename_prefix: str,
     output_dir: str,
     timeout: int = 25000,
+    full_page: bool = False,
 ) -> dict[str, Any]:
-    """Capture unmodified full-page screenshot (1440x900) via Playwright Chromium."""
+    """Capture desktop viewport screenshot (1440x900, visible area) via Playwright Chromium."""
     try:
         from playwright.sync_api import sync_playwright
     except Exception as exc:
@@ -1091,7 +1238,7 @@ def capture_dossier_screenshot(
                 page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
                 page.goto(url, wait_until="load", timeout=timeout)
                 page.wait_for_timeout(1200)
-                page.screenshot(path=target_path, full_page=True)
+                page.screenshot(path=target_path, full_page=full_page)
             finally:
                 browser.close()
 
@@ -1101,7 +1248,292 @@ def capture_dossier_screenshot(
         return {"ok": False, "path": "", "captured_at": captured_at, "error": str(exc)}
 
 
-def _match_registrar_portal(registrar: str) -> str:
+def _merge_tracker_network_urls(tracker_info: dict[str, Any], network_urls: list[str]) -> None:
+    """Enrich tracker_info using passive third-party request URLs observed on initial load."""
+    tracker_urls = tracker_info.setdefault("tracker_urls", [])
+    tracker_domains = (
+        "googletagmanager.com",
+        "google-analytics.com",
+        "googlesyndication.com",
+        "doubleclick.net",
+        "connect.facebook.net",
+        "facebook.com/tr",
+        "clarity.ms",
+        "histats.com",
+        "tawk.to",
+    )
+    for req_url in network_urls or []:
+        low = str(req_url or "").lower()
+        for net in KNOWN_JUDOL_AD_NETWORKS:
+            if net in low and net not in tracker_info["ad_networks"]:
+                tracker_info["ad_networks"].append(net)
+        if any(td in low for td in (*tracker_domains, *KNOWN_JUDOL_AD_NETWORKS)):
+            if req_url not in tracker_urls and len(tracker_urls) < 10:
+                tracker_urls.append(req_url)
+        for gid in re.findall(r"\b(G-[A-Z0-9]{6,14}|UA-\d{4,10}-\d+)\b", req_url):
+            if gid not in tracker_info["google_analytics"]:
+                tracker_info["google_analytics"].append(gid)
+        for gtmid in re.findall(r"\b(GTM-[A-Z0-9]{4,10})\b", req_url):
+            if gtmid not in tracker_info["google_tag_manager"]:
+                tracker_info["google_tag_manager"].append(gtmid)
+        for pub in re.findall(r"\b(ca-pub-\d{10,20})\b", req_url):
+            if pub not in tracker_info["google_adsense"]:
+                tracker_info["google_adsense"].append(pub)
+        if "facebook.com/tr" in low:
+            for pid in re.findall(r"[?&]id=(\d{10,20})", req_url):
+                if pid not in tracker_info["meta_pixel"]:
+                    tracker_info["meta_pixel"].append(pid)
+
+
+def capture_live_browser_evidence(
+    url: str,
+    filename_prefix: str,
+    output_dir: str,
+    timeout: int = 25000,
+) -> dict[str, Any]:
+    """Capture desktop top (main) & footer (ads/legal) screenshots + rendered DOM + passive network URLs."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception as exc:
+        return {"ok": False, "error": f"playwright_unavailable: {exc}"}
+
+    os.makedirs(output_dir, exist_ok=True)
+    safe_prefix = re.sub(r"[^A-Za-z0-9_-]", "_", filename_prefix)
+    uid = uuid.uuid4().hex[:8]
+    main_path = os.path.join(output_dir, f"{safe_prefix}_main_{uid}.png")
+    ads_path = os.path.join(output_dir, f"{safe_prefix}_ads_{uid}.png")
+    captured_at = format_wib_human()
+    network_urls: list[str] = []
+    rendered_html = ""
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                headless=True,
+                args=["--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage"],
+            )
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
+                page.on("request", lambda req: network_urls.append(req.url) if len(network_urls) < 250 else None)
+                page.goto(url, wait_until="load", timeout=timeout)
+                page.wait_for_timeout(1500)
+                page.screenshot(path=main_path, full_page=False)
+                rendered_html = page.content() or ""
+
+                # Scroll to footer to capture legal claims, badges, and ad/tracker footer evidence
+                page.evaluate("window.scrollTo(0, Math.max(0, document.body.scrollHeight - window.innerHeight))")
+                page.wait_for_timeout(600)
+                page.screenshot(path=ads_path, full_page=False)
+            finally:
+                browser.close()
+
+        _overlay_browser_chrome_bar(main_path, url, captured_at)
+        _overlay_browser_chrome_bar(ads_path, f"{url} (Footer/Ads/Legal)", captured_at)
+        return {
+            "ok": True,
+            "main": {"path": main_path, "captured_at": captured_at},
+            "ads": {"path": ads_path, "captured_at": captured_at},
+            "rendered_html": rendered_html,
+            "network_urls": network_urls,
+            "error": "",
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def _doh_lookup_records(domain: str, rtype: str, timeout: int = 4) -> list[str]:
+    """Quick passive Google DoH lookup for A or NS records."""
+    try:
+        resp = requests.get(
+            "https://dns.google/resolve",
+            params={"name": domain, "type": rtype},
+            timeout=timeout,
+        )
+        if not resp.ok:
+            return []
+        answers = (resp.json() or {}).get("Answer") or []
+        vals = [str(a.get("data", "")).strip() for a in answers if a.get("data")]
+        if rtype == "A":
+            return list(dict.fromkeys(v for v in vals if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", v)))
+        return list(dict.fromkeys(v.lower().rstrip(".") for v in vals if v))
+    except Exception:
+        return []
+
+
+def enrich_cluster_rows(
+    seed_domain: str,
+    dns_info: dict[str, Any],
+    crt_info: dict[str, Any],
+    alt_info: dict[str, Any],
+    favicon_info: dict[str, Any],
+    tracker_info: dict[str, Any],
+    timeout: int = 4,
+    urlscan_cluster: dict[str, list[str]] | None = None,
+) -> list[dict[str, str]]:
+    """Build cluster domain rows and passively cross-verify NS/IP infrastructure via DoH."""
+    tracker_primary = (
+        (tracker_info.get("google_analytics") or [None])[0]
+        or (tracker_info.get("google_tag_manager") or [None])[0]
+        or (tracker_info.get("google_adsense") or [None])[0]
+        or "-"
+    )
+    fav_hash_str = str(favicon_info.get("mmh3_hash")) if favicon_info.get("mmh3_hash") is not None else "-"
+    seed_ns = {str(n).lower().rstrip(".") for n in (dns_info.get("ns_records") or []) if n}
+    seed_ips = {str(ip).strip() for ip in (dns_info.get("a_records") or []) if ip}
+
+    seed_signals = [
+        s
+        for s, cond in (
+            ("konten", fav_hash_str != "-" or tracker_primary != "-"),
+            ("sertifikat", bool(crt_info.get("san_domains"))),
+            ("infra", bool(seed_ns or seed_ips)),
+        )
+        if cond
+    ] or ["konten"]
+
+    rows: list[dict[str, str]] = [
+        {
+            "domain": seed_domain,
+            "favicon_mmh3": fav_hash_str,
+            "tracker_id": tracker_primary,
+            "signals": ", ".join(seed_signals),
+            "infra_match": (
+                f"NS: {', '.join(sorted(seed_ns)[:2])}"
+                if seed_ns
+                else (f"IP: {', '.join(sorted(seed_ips)[:2])}" if seed_ips else "-")
+            ),
+        }
+    ]
+
+    seen_domains = {seed_domain}
+    san_clean = {
+        d.lstrip("*.").lower()
+        for d in (crt_info.get("san_domains") or [])
+        if d and not _is_non_cluster_infra_host(d)
+    }
+
+    def _add_candidate(dom: str, initial_sigs: list[str], tid: str = "-") -> None:
+        m_low = str(dom or "").strip().lower()
+        if not m_low or m_low in seen_domains or _is_non_cluster_infra_host(m_low) or len(rows) >= 10:
+            return
+        seen_domains.add(m_low)
+        sigs = list(initial_sigs)
+        if m_low in san_clean and "sertifikat" not in sigs:
+            sigs.append("sertifikat")
+        rows.append(
+            {
+                "domain": m_low,
+                "favicon_mmh3": fav_hash_str if "konten" in sigs else "-",
+                "tracker_id": tid if tid != "-" else (tracker_primary if "konten" in sigs else "-"),
+                "signals": ", ".join(sigs),
+                "infra_match": "-",
+            }
+        )
+
+    for mirror in alt_info.get("mirror_domains") or []:
+        _add_candidate(mirror, ["konten"])
+
+    uc = urlscan_cluster or {}
+    for t_dom in uc.get("tracker_matches") or []:
+        _add_candidate(t_dom, ["konten"], tid=tracker_primary)
+    for b_dom in uc.get("brand_matches") or []:
+        _add_candidate(b_dom, ["pola_seri"])
+
+    for san_dom in sorted(san_clean):
+        _add_candidate(san_dom, ["sertifikat"])
+
+    # Passively verify DNS NS/A overlap for up to 6 non-seed cluster candidates
+    if seed_ns or seed_ips:
+        for row in rows[1:7]:
+            cand = row["domain"]
+            cand_ns = set(_doh_lookup_records(cand, "NS", timeout=timeout))
+            cand_ips = set(_doh_lookup_records(cand, "A", timeout=timeout))
+            ns_overlap = sorted(seed_ns & cand_ns)
+            ip_overlap = sorted(seed_ips & cand_ips)
+            if ns_overlap or ip_overlap:
+                existing_sigs = [s.strip() for s in row["signals"].split(",") if s.strip()]
+                if "infra" not in existing_sigs:
+                    existing_sigs.append("infra")
+                    row["signals"] = ", ".join(existing_sigs)
+                row["infra_match"] = (
+                    f"NS: {ns_overlap[0]}" if ns_overlap else f"IP: {ip_overlap[0]}"
+                )
+
+    return rows
+
+
+def render_cluster_evidence_image(
+    seed_domain: str,
+    dns_info: dict[str, Any],
+    crt_info: dict[str, Any],
+    favicon_info: dict[str, Any],
+    cluster_rows: list[dict[str, str]],
+    output_dir: str,
+    filename_prefix: str,
+) -> dict[str, Any]:
+    """Render a clean PNG OSINT cluster & signal matrix image for Page 4 evidence."""
+    os.makedirs(output_dir, exist_ok=True)
+    safe_prefix = re.sub(r"[^A-Za-z0-9_-]", "_", filename_prefix)
+    target_path = os.path.join(output_dir, f"{safe_prefix}_cluster_{uuid.uuid4().hex[:8]}.png")
+    captured_at = format_wib_human()
+
+    try:
+        img = Image.new("RGB", (1200, 640), (248, 250, 252))
+        draw = ImageDraw.Draw(img)
+        font = ImageFont.load_default()
+
+        # Header bar
+        draw.rectangle([(0, 0), (1200, 56)], fill=(15, 23, 42))
+        draw.text(
+            (24, 18),
+            f"OSINT CLUSTER & SIGNAL MATRIX  |  Seed: {seed_domain}  |  {captured_at}",
+            fill=(248, 250, 252),
+            font=font,
+        )
+
+        # Summary card
+        draw.rectangle([(24, 74), (1176, 152)], fill=(255, 255, 255), outline=(203, 213, 225), width=2)
+        ns_txt = ", ".join((dns_info.get("ns_records") or ["-"])[:2])
+        ip_txt = ", ".join((dns_info.get("a_records") or ["-"])[:2])
+        fav_txt = str(favicon_info.get("mmh3_hash")) if favicon_info.get("mmh3_hash") is not None else "-"
+        san_cnt = len(crt_info.get("san_domains") or [])
+        draw.text((40, 88), f"IP / ASN     : {ip_txt} ({dns_info.get('asn') or '-'})", fill=(30, 41, 59), font=font)
+        draw.text((40, 108), f"NS Pair      : {ns_txt}", fill=(30, 41, 59), font=font)
+        draw.text((40, 128), f"Registrar    : {dns_info.get('registrar') or '-'} (IANA #{dns_info.get('registrar_iana_id') or '-'})", fill=(30, 41, 59), font=font)
+        draw.text((640, 88), f"Favicon mmh3 : {fav_txt}", fill=(30, 41, 59), font=font)
+        draw.text((640, 108), f"crt.sh SANs  : {san_cnt} domain terdeteksi", fill=(30, 41, 59), font=font)
+        draw.text((640, 128), f"Klaster Row  : {len(cluster_rows)} domain terhubung", fill=(30, 41, 59), font=font)
+
+        # Table header
+        y = 172
+        draw.rectangle([(24, y), (1176, y + 36)], fill=(30, 58, 138))
+        draw.text((38, y + 12), "DOMAIN", fill=(255, 255, 255), font=font)
+        draw.text((380, y + 12), "FAVICON MMH3", fill=(255, 255, 255), font=font)
+        draw.text((540, y + 12), "TRACKER ID", fill=(255, 255, 255), font=font)
+        draw.text((710, y + 12), "KELAS SINYAL", fill=(255, 255, 255), font=font)
+        draw.text((940, y + 12), "VERIFIKASI INFRA", fill=(255, 255, 255), font=font)
+        y += 36
+
+        for idx, row in enumerate((cluster_rows or [])[:9]):
+            bg = (255, 255, 255) if idx % 2 == 0 else (241, 245, 249)
+            draw.rectangle([(24, y), (1176, y + 42)], fill=bg, outline=(226, 232, 240), width=1)
+            draw.text((38, y + 14), str(row.get("domain", "-"))[:42], fill=(15, 23, 42), font=font)
+            draw.text((380, y + 14), str(row.get("favicon_mmh3", "-"))[:18], fill=(51, 65, 85), font=font)
+            draw.text((540, y + 14), str(row.get("tracker_id", "-"))[:20], fill=(51, 65, 85), font=font)
+            draw.text((710, y + 14), str(row.get("signals", "-"))[:28], fill=(21, 128, 61), font=font)
+            draw.text((940, y + 14), str(row.get("infra_match", "-"))[:30], fill=(51, 65, 85), font=font)
+            y += 42
+
+        img.save(target_path, format="PNG")
+        return {"ok": True, "path": target_path, "captured_at": captured_at, "error": ""}
+    except Exception as exc:
+        return {"ok": False, "path": "", "captured_at": captured_at, "error": str(exc)}
+
+
+def _match_registrar_portal(registrar: str, iana_id: str = "") -> str:
+    matched = match_registrar_abuse_portal(registrar, iana_id)
+    if matched:
+        return matched
     reg_lower = (registrar or "").lower()
     for key, url in REGISTRAR_ABUSE_PORTALS.items():
         if key in reg_lower:
@@ -1118,8 +1550,10 @@ def resolve_abuse_channels(
     dns = dns_info or {}
     pay = payments or {}
     registrar = str(dns.get("registrar") or "").strip() or "Domain Registrar"
+    reg_iana_id = str(dns.get("registrar_iana_id") or "").strip()
     reg_email = str(dns.get("abuse_email") or "").strip()
-    reg_portal = _match_registrar_portal(registrar)
+    reg_phone = str(dns.get("abuse_phone") or "").strip()
+    reg_portal = _match_registrar_portal(registrar, reg_iana_id)
 
     hosting_org = str(dns.get("hosting_org") or "").strip() or "Hosting / ASN Provider"
     asn = str(dns.get("asn") or "").strip()
@@ -1146,7 +1580,9 @@ def resolve_abuse_channels(
             "channel_id": "registrar",
             "channel_name": "Abuse registrar",
             "target": registrar,
+            "iana_id": reg_iana_id,
             "to_email": reg_email,
+            "abuse_phone": reg_phone,
             "portal_url": reg_portal,
             "language": "en",
             "recommended": bool(reg_email or reg_portal or registrar != "Domain Registrar"),
@@ -1215,97 +1651,75 @@ def run_full_osint_scan(
 
     http_info = collect_http_and_redirects(full_url)
     html = http_info.get("html", "")
+    final_url = http_info.get("final_url") or full_url
+
+    screenshots: dict[str, dict[str, Any]] = {
+        "main": {"path": "", "caption": "Screenshot 01 | halaman utama, viewport 1440x900 (desktop)"},
+        "alt": {"path": "", "caption": "Screenshot 02 | halaman /link-alternatif beserta daftar mirror"},
+        "deposit": {"path": "", "caption": "Screenshot 03 | halaman /deposit publik dan metode pembayaran"},
+        "ads": {"path": "", "caption": "Screenshot 04 | panel footer/iklan/legal & pelacak"},
+        "abuse": {"path": "", "caption": "Screenshot 05 | halaman konfirmasi tiket abuse"},
+    }
+
+    network_urls: list[str] = []
+    if capture_screenshots and output_dir and http_info.get("ok"):
+        live_ev = capture_live_browser_evidence(final_url, sub_id, output_dir)
+        if live_ev.get("ok"):
+            screenshots["main"]["path"] = live_ev["main"]["path"]
+            screenshots["main"]["captured_at"] = live_ev["main"]["captured_at"]
+            screenshots["ads"]["path"] = live_ev["ads"]["path"]
+            screenshots["ads"]["captured_at"] = live_ev["ads"]["captured_at"]
+            network_urls = live_ev.get("network_urls") or []
+            rendered = live_ev.get("rendered_html") or ""
+            if len(rendered) > len(html):
+                html = rendered
+
     soup = BeautifulSoup(html, "html.parser") if html else None
 
     dns_info = collect_dns_and_rdap(seed_domain)
     crt_info = collect_crtsh_san(seed_domain)
     urlscan_info = collect_urlscan_archive(seed_domain)
-    favicon_info = collect_favicon_hash(http_info.get("final_url") or full_url, soup)
-    gambling_info = extract_gambling_elements(html, http_info.get("final_url") or full_url)
-    tracker_info = extract_trackers_and_ads(html, http_info.get("final_url") or full_url)
-    alt_info = extract_alt_links_and_apk(soup, http_info.get("final_url") or full_url)
-    payment_info = extract_public_payments(soup, http_info.get("final_url") or full_url)
+    favicon_info = collect_favicon_hash(final_url, soup)
+    gambling_info = extract_gambling_elements(html, final_url)
+    tracker_info = extract_trackers_and_ads(html, final_url)
+    _merge_tracker_network_urls(tracker_info, network_urls)
+    alt_info = extract_alt_links_and_apk(soup, final_url)
+    payment_info = extract_public_payments(soup, final_url)
     legal_info = extract_legal_claims(soup)
-    sitemap_info = collect_public_sitemap(http_info.get("final_url") or full_url)
+    sitemap_info = collect_public_sitemap(final_url)
 
-    # Assemble cluster domains table from SAN + alt mirrors
-    tracker_primary = (
-        (tracker_info["google_analytics"] or [None])[0]
-        or (tracker_info["google_tag_manager"] or [None])[0]
-        or (tracker_info["google_adsense"] or [None])[0]
-        or "-"
+    seed_tids = (
+        (tracker_info.get("google_tag_manager") or [])
+        + (tracker_info.get("google_analytics") or [])
+        + (tracker_info.get("google_adsense") or [])
     )
-    fav_hash_str = str(favicon_info["mmh3_hash"]) if favicon_info["mmh3_hash"] is not None else "-"
+    urlscan_cluster = collect_urlscan_cluster_domains(seed_domain, tracker_ids=seed_tids)
 
-    cluster_rows: list[dict[str, str]] = [
-        {
-            "domain": seed_domain,
-            "favicon_mmh3": fav_hash_str,
-            "tracker_id": tracker_primary,
-            "signals": ", ".join(
-                s
-                for s, cond in (
-                    ("konten", fav_hash_str != "-" or tracker_primary != "-"),
-                    ("sertifikat", bool(crt_info["san_domains"])),
-                    ("infra", bool(dns_info["ns_records"] or dns_info["a_records"])),
-                )
-                if cond
-            )
-            or "konten",
-        }
-    ]
-
-    seen_domains = {seed_domain}
-    san_clean = {d.lstrip("*.").lower() for d in crt_info.get("san_domains", []) if d}
-    for mirror in alt_info.get("mirror_domains", []):
-        if mirror not in seen_domains:
-            seen_domains.add(mirror)
-            sigs = ["konten"]
-            if mirror in san_clean:
-                sigs.append("sertifikat")
-            cluster_rows.append(
-                {
-                    "domain": mirror,
-                    "favicon_mmh3": fav_hash_str,
-                    "tracker_id": tracker_primary,
-                    "signals": ", ".join(sigs),
-                }
-            )
-    for san_dom in sorted(san_clean):
-        if san_dom not in seen_domains and len(cluster_rows) < 12:
-            seen_domains.add(san_dom)
-            cluster_rows.append(
-                {
-                    "domain": san_dom,
-                    "favicon_mmh3": "-",
-                    "tracker_id": "-",
-                    "signals": "sertifikat",
-                }
-            )
-
-    screenshots: dict[str, dict[str, Any]] = {
-        "main": {"path": "", "caption": "Screenshot 01 | halaman utama, viewport 1440x900, seluruh halaman"},
-        "alt": {"path": "", "caption": "Screenshot 02 | halaman /link-alternatif beserta daftar mirror"},
-        "deposit": {"path": "", "caption": "Screenshot 03 | halaman /deposit publik dan metode pembayaran"},
-        "ads": {"path": "", "caption": "Screenshot 04 | panel Network / rantai pengalihan iklan"},
-        "abuse": {"path": "", "caption": "Screenshot 05 | halaman konfirmasi tiket abuse"},
-    }
+    cluster_rows = enrich_cluster_rows(
+        seed_domain,
+        dns_info,
+        crt_info,
+        alt_info,
+        favicon_info,
+        tracker_info,
+        urlscan_cluster=urlscan_cluster,
+    )
 
     if capture_screenshots and output_dir and http_info.get("ok"):
-        main_shot = capture_dossier_screenshot(
-            http_info.get("final_url") or full_url,
-            f"{sub_id}_main",
-            output_dir,
-        )
-        if main_shot.get("ok"):
-            screenshots["main"]["path"] = main_shot["path"]
-            screenshots["main"]["captured_at"] = main_shot["captured_at"]
-
         if alt_info.get("alt_page_url"):
             alt_shot = capture_dossier_screenshot(alt_info["alt_page_url"], f"{sub_id}_alt", output_dir)
             if alt_shot.get("ok"):
                 screenshots["alt"]["path"] = alt_shot["path"]
                 screenshots["alt"]["captured_at"] = alt_shot["captured_at"]
+
+        if not screenshots["alt"].get("path") and len(cluster_rows) >= 2:
+            cl_shot = render_cluster_evidence_image(
+                seed_domain, dns_info, crt_info, favicon_info, cluster_rows, output_dir, sub_id
+            )
+            if cl_shot.get("ok"):
+                screenshots["alt"]["path"] = cl_shot["path"]
+                screenshots["alt"]["captured_at"] = cl_shot["captured_at"]
+                screenshots["alt"]["caption"] = "Screenshot 02 | matriks klaster OSINT (SAN, NS pair, IP & sinyal independen)"
 
         if payment_info.get("instruments") and payment_info.get("deposit_page_url"):
             dep_shot = capture_dossier_screenshot(
@@ -1317,34 +1731,79 @@ def run_full_osint_scan(
                 screenshots["deposit"]["path"] = dep_shot["path"]
                 screenshots["deposit"]["captured_at"] = dep_shot["captured_at"]
 
-    # Determine initial suggested claims based on observed lawful findings
-    suggested_claims = []
-    if http_info.get("ok"):
+    def _has_shot(slot: str) -> bool:
+        if capture_screenshots and output_dir:
+            return bool(screenshots.get(slot, {}).get("path"))
+        return True
+
+    # Determine initial suggested claims strictly backed by verifiable evidence + screenshot on that page
+    suggested_claims: list[str] = []
+    if http_info.get("ok") and _has_shot("main"):
         suggested_claims.append("EVID_BASIC")
-    if alt_info.get("mirror_domains") or alt_info.get("alt_page_url"):
+        if dns_info.get("a_records") or dns_info.get("asn") or urlscan_info.get("permalink"):
+            suggested_claims.append("EVID_ACTIVE")
+        if gambling_info.get("promo_keywords") or gambling_info.get("providers") or gambling_info.get("togel_markets"):
+            suggested_claims.append("EVID_KEYWORD")
+        if dns_info.get("registrar") and (dns_info.get("hosting_org") or dns_info.get("ns_records")):
+            suggested_claims.append("EVID_FINGERPRINT")
+
+    if len(alt_info.get("mirror_domains") or []) >= 2 and _has_shot("alt"):
         suggested_claims.append("LINK_ALT")
+
     signal_classes_present = {
         sig.strip()
         for row in cluster_rows
         for sig in row.get("signals", "").split(",")
         if sig.strip()
     }
-    if len(signal_classes_present) >= 2 and len(cluster_rows) >= 2:
+    rows_with_2plus_sigs = sum(
+        1
+        for row in cluster_rows
+        if len([s for s in row.get("signals", "").split(",") if s.strip()]) >= 2
+    )
+    if len(cluster_rows) >= 2 and len(signal_classes_present) >= 1 and _has_shot("alt"):
+        suggested_claims.append("KLASTER_SIG1")
+    if len(cluster_rows) >= 2 and len(signal_classes_present) >= 2 and _has_shot("alt"):
         suggested_claims.append("KLASTER_SIG2")
-    if len(signal_classes_present) >= 3 and len(cluster_rows) >= 3:
+    if rows_with_2plus_sigs >= 3 and _has_shot("alt"):
         suggested_claims.append("KLASTER_3")
-    if any(i["method"] == "Bank" for i in payment_info.get("instruments", [])):
-        suggested_claims.append("PAY_BANK")
-    if payment_info.get("qris", {}).get("nmid"):
-        suggested_claims.append("PAY_QRIS")
-    if payment_info.get("va_prefix"):
-        suggested_claims.append("PAY_VA")
-    if tracker_info["google_adsense"] or tracker_info["ad_networks"]:
-        suggested_claims.append("ADS_NETWORK")
-    if len(http_info.get("redirect_hops", [])) >= 2:
-        suggested_claims.append("ADS_REDIRECT")
 
-    tools_used = ["curl/requests", "dns.google", "rdap.org", "crt.sh", "urlscan.io", "playwright"]
+    if any(i["method"] == "Bank" for i in payment_info.get("instruments", [])) and _has_shot("deposit"):
+        suggested_claims.append("PAY_BANK")
+    if any(i["method"] == "E-wallet" for i in payment_info.get("instruments", [])) and _has_shot("deposit"):
+        suggested_claims.append("PAY_EWALLET")
+    if payment_info.get("qris", {}).get("nmid") and _has_shot("deposit"):
+        suggested_claims.append("PAY_QRIS")
+    if payment_info.get("va_prefix") and _has_shot("deposit"):
+        suggested_claims.append("PAY_VA")
+
+    if (legal_info.get("license_claim") or legal_info.get("badges") or legal_info.get("tos_url")) and _has_shot("ads"):
+        suggested_claims.append("LEGAL_CLAIM")
+    if (
+        tracker_info["google_analytics"]
+        or tracker_info["google_tag_manager"]
+        or tracker_info["google_adsense"]
+        or tracker_info["meta_pixel"]
+        or tracker_info["affiliate_params"]
+    ) and _has_shot("ads"):
+        suggested_claims.append("ADS_AUDIT")
+    if (tracker_info["google_adsense"] or tracker_info["ad_networks"] or tracker_info["meta_pixel"]) and _has_shot("ads"):
+        suggested_claims.append("ADS_NETWORK")
+    if len(http_info.get("redirect_hops", [])) >= 2 and _has_shot("ads"):
+        suggested_claims.append("ADS_REDIRECT")
+    if (alt_info.get("apk_links") or alt_info.get("play_store_packages")) and _has_shot("ads"):
+        suggested_claims.append("ADS_STORE")
+
+    tools_used = [
+        "curl/requests",
+        "dns.google",
+        "iana-rdap",
+        "rdap.org",
+        "whois-port43",
+        "crt.sh",
+        "urlscan.io",
+        "playwright",
+    ]
     if payment_info.get("qris", {}).get("nmid"):
         tools_used.append("opencv-qr")
 
@@ -1415,6 +1874,7 @@ def run_full_osint_scan(
             ),
         },
         "screenshots": screenshots,
+        "evidence_receipts": dns_info.get("evidence_receipts", []),
         "tools_used": tools_used,
-        "ai_used": ["Jagantara.AI ML Classifier (TF-IDF + Visual OCR)"],
+        "ai_used": ["deepseek/deepseek-v4.1-flash:uncensored via api.netra.sh"],
     }

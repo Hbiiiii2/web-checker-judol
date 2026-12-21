@@ -1,0 +1,17 @@
+# ==================================================================
+# Crontab Example — Jagantara AI Auto-Reporting & DDNS Blocker
+# Install with: crontab crontab.example
+# ------------------------------------------------------------------
+# Both scripts now run SINGLE‑SHOT per invocation (they exit after
+# doing their work). Cron is what makes them autonomous.
+# ==================================================================
+
+# Run OSINT scan + auto‑reporting every 5 minutes
+*/5 * * * * /bin/bash -lc 'cd /c/laragon/www/web-checker-judol && . .venv/bin/activate && python -m scheduler.run >> logs/scheduler.log 2>&1'
+
+# Run DDNS blocker every 10 minutes (single check per invocation)
+# Adjust DDNS_DOMAIN and DDNS_ALLOW_CIDRS in .env before enabling
+*/10 * * * * /bin/bash -lc 'cd /c/laragon/www/web-checker-judol && . .venv/bin/activate && python ddns_blocker.py --domain "$DDNS_DOMAIN" >> logs/ddns.log 2>&1'
+
+# Rotate / clean old dossier logs weekly (optional)
+0 2 * * 0 /bin/bash -lc 'cd /c/laragon/www/web-checker-judol && find output/dossiers -mtime +30 -delete'

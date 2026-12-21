@@ -23,6 +23,7 @@ from dossier_osint import (
     parse_qris_emvco,
     run_full_osint_scan,
 )
+from ocr_utils import extract_gambling_keywords_from_image
 from dossier_builder import (
     build_dossier_artifacts,
     compute_claims_and_scores,
@@ -304,17 +305,23 @@ def capture_url_screenshot(url: str, timeout: int = 30000) -> dict:
                 args=['--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage'],
             )
             try:
-                page = browser.new_page(viewport={'width': 1440, 'height': 2400}, device_scale_factor=1)
+                page = browser.new_page(viewport={'width': 1440, 'height': 900}, device_scale_factor=1)
                 page.goto(url, wait_until='load', timeout=timeout)
                 page.wait_for_timeout(1500)
-                page.screenshot(path=screenshot_path, full_page=True)
+                page.screenshot(path=screenshot_path, full_page=False)
             finally:
                 browser.close()
+
+        # Extract OCR text from the screenshot for gambling‑keyword detection
+        ocr_keywords = extract_gambling_keywords_from_image(screenshot_path)
+        ocr_combined = " ".join(ocr_keywords)
 
         return {
             'ok': True,
             'path': screenshot_path,
             'relative_path': os.path.relpath(screenshot_path, os.path.join(os.path.dirname(__file__), 'static')).replace('\\', '/'),
+            'ocr_text': ocr_combined,
+            'ocr_keywords': ocr_keywords,
         }
     except Exception as exc:
         return {'ok': False, 'error': str(exc)}
@@ -705,11 +712,11 @@ def home():
 @app.route('/check-website')
 def check_website():
     target_url = request.args.get('url', '').strip()
-    
+
     # Tambah https:// otomatis kalau belum ada
     if target_url and not target_url.startswith('http'):
         target_url = 'https://' + target_url
-    
+
     # Prediksi menggunakan pipeline ML identik dengan predict.py
     ml_result = predict_single(
         url=target_url,
@@ -730,6 +737,16 @@ def check_website():
     normalized_label = normalize_prediction_label(raw_label)
     confidence = float(ml_result.get('confidence', 0.0) or 0.0)
 
+    # --- OCR keyword integration for Sinta 2 ---
+    # Extract OCR-derived gambling keywords to feed into triggered_signals
+    ocr_keywords = ocr_result.get('ocr_keywords_found', [])
+    ocr_combined = ocr_result.get('ocr_combined_text', '')
+    if ocr_keywords and "banner_ocr" not in features.get("triggered_signals", ""):
+        # Append as a new signal segment
+        features.setdefault("triggered_signals", "")
+        features["triggered_signals"] = f"{features['triggered_signals']} banner_ocr: {' '.join(ocr_keywords)}".strip()
+    # ------------------------------------------------
+
     insights = build_actionable_insights(
         target_url,
         features,
@@ -739,7 +756,7 @@ def check_website():
         ocr=ocr_result,
     )
     risk_score = insights['risk_score']
-    
+
     result = {
         'url': target_url,
         'ml_label': normalized_label,
@@ -765,6 +782,8 @@ def check_website():
         'roboflow': roboflow_result,
         'ocr': ocr_result,
         'visual_judol_flag': visual_res.get('visual_judol_flag', False),
+        # Sinta 2: expose OCR keywords for downstream auto-reporting
+        'ocr_keywords': ocr_keywords,
     }
 
     return render_template('result.html', result=result)
@@ -1025,6 +1044,42 @@ def dossier_download(submission_id: str, filename: str):
         return jsonify({'ok': False, 'error': 'File tidak ditemukan'}), 404
 
     return send_from_directory(target_dir, safe_file, as_attachment=True)
+
+
+@app.route('/ddns/status')
+def ddns_status():
+    """Dashboard ringkas: domain yang dipantau, IP saat ini, IP yang diblokir, dan aturan iptables."""
+    state_path = os.path.join(os.path.dirname(__file__), '.ddns_state.json')
+    state = {"previous_ips": [], "last_run": None}
+    if os.path.isfile(state_path):
+        try:
+            with open(state_path, "r", encoding="utf-8") as f:
+                state = json.load(f) or state
+        except Exception:
+            pass
+
+    # Ambil aturan iptables yang terkait DROP (jika ada)
+    iptables_rules = []
+    try:
+        import subprocess
+        res = subprocess.run(
+            ["iptables", "-L", "INPUT", "-n", "--line-numbers"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if res.returncode == 0:
+            for line in res.stdout.splitlines():
+                if "DROP" in line:
+                    iptables_rules.append(line.strip())
+    except Exception:
+        iptables_rules = ["Gagal membaca iptables (butuh akses root/sudo)"]
+
+    return render_template(
+        'ddns_dashboard.html',
+        domain=os.getenv('DDNS_DOMAIN', '-'),
+        previous_ips=state.get('previous_ips', []),
+        last_run=state.get('last_run'),
+        iptables_rules=iptables_rules,
+    )
 
 
 @app.route('/health')

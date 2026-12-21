@@ -38,29 +38,59 @@ ITEM_CATALOG: dict[str, dict[str, Any]] = {
         "section": "evid_basic",
         "default_basis": "Domain aktif + screenshot + ringkasan",
     },
+    "EVID_ACTIVE": {
+        "code": "EVID_ACTIVE",
+        "points": 1,
+        "section": "evid_basic",
+        "default_basis": "Header HTTP, DNS A/NS, ASN, dan permalink arsip aktif",
+    },
+    "EVID_KEYWORD": {
+        "code": "EVID_KEYWORD",
+        "points": 1,
+        "section": "evid_basic",
+        "default_basis": "Elemen judol: kata kunci, RTP, deposit/WD, pasaran",
+    },
+    "EVID_FINGERPRINT": {
+        "code": "EVID_FINGERPRINT",
+        "points": 1,
+        "section": "evid_basic",
+        "default_basis": "Registrar, hosting/ASN, CDN, dan fingerprint situs",
+    },
     "LINK_ALT": {
         "code": "LINK_ALT",
         "points": 2,
         "section": "cluster",
-        "default_basis": "Halaman link alternatif / domain mirror terverifikasi",
+        "default_basis": "Halaman link alternatif / minimal 2 domain mirror",
+    },
+    "KLASTER_SIG1": {
+        "code": "KLASTER_SIG1",
+        "points": 1,
+        "section": "cluster",
+        "default_basis": "Satu sinyal klaster terverifikasi (favicon/tracker/SAN/infra)",
     },
     "KLASTER_SIG2": {
         "code": "KLASTER_SIG2",
         "points": 2,
         "section": "cluster",
-        "default_basis": "Favicon + tracker + SAN saling menguatkan",
+        "default_basis": "Minimal 2 sinyal klaster dari 2 kelas independen",
     },
     "KLASTER_3": {
         "code": "KLASTER_3",
         "points": 3,
         "section": "cluster",
-        "default_basis": "Klaster multi-domain dengan 3 kelas sinyal independen",
+        "default_basis": "Minimal 3 domain dengan >=2 kelas sinyal independen",
     },
     "PAY_BANK": {
         "code": "PAY_BANK",
         "points": 4,
         "section": "payment",
         "default_basis": "Rekening bank publik pada halaman deposit",
+    },
+    "PAY_EWALLET": {
+        "code": "PAY_EWALLET",
+        "points": 4,
+        "section": "payment",
+        "default_basis": "E-wallet deposit dan nama pemilik terpampang",
     },
     "PAY_QRIS": {
         "code": "PAY_QRIS",
@@ -74,11 +104,17 @@ ITEM_CATALOG: dict[str, dict[str, Any]] = {
         "section": "payment",
         "default_basis": "Prefix Virtual Account / gateway teridentifikasi",
     },
+    "LEGAL_CLAIM": {
+        "code": "LEGAL_CLAIM",
+        "points": 2,
+        "section": "ads",
+        "default_basis": "Klaim lisensi, ToS, atau badge 18+ terpampang",
+    },
     "ADS_NETWORK": {
         "code": "ADS_NETWORK",
         "points": 3,
         "section": "ads",
-        "default_basis": "ID AdSense / ad-network popunder terdeteksi",
+        "default_basis": "ID AdSense / Meta Pixel / ad-network terdeteksi",
     },
     "ADS_REDIRECT": {
         "code": "ADS_REDIRECT",
@@ -86,11 +122,29 @@ ITEM_CATALOG: dict[str, dict[str, Any]] = {
         "section": "ads",
         "default_basis": "Rantai pengalihan iklan terdokumentasi",
     },
+    "ADS_AUDIT": {
+        "code": "ADS_AUDIT",
+        "points": 3,
+        "section": "ads",
+        "default_basis": "Audit pelacak publik lengkap (GA, GTM, Pixel, afiliasi)",
+    },
+    "ADS_STORE": {
+        "code": "ADS_STORE",
+        "points": 3,
+        "section": "ads",
+        "default_basis": "File APK atau listing Play Store teridentifikasi",
+    },
     "ACT_TICKET": {
         "code": "ACT_TICKET",
         "points": 3,
         "section": "abuse",
         "default_basis": "Tiket laporan abuse terkirim beserta Ref ID",
+    },
+    "ACT_ADUAN": {
+        "code": "ACT_ADUAN",
+        "points": 3,
+        "section": "abuse",
+        "default_basis": "Aduan Komdigi / TrustPositif terkirim beserta Ref ID",
     },
 }
 
@@ -107,17 +161,35 @@ def _derive_item_basis(code: str, dossier_data: dict[str, Any]) -> str:
     if custom:
         return str(custom)
 
+    if code == "EVID_ACTIVE":
+        dns = dossier_data.get("dns") or {}
+        asn = dns.get("asn") or "-"
+        return f"Header HTTP + DNS + ASN {asn} + arsip publik"
+    if code == "EVID_KEYWORD":
+        kws = (dossier_data.get("gambling_elements") or {}).get("promo_keywords") or []
+        return f"{len(kws)} kata kunci judol terverifikasi" if kws else ITEM_CATALOG[code]["default_basis"]
+    if code == "EVID_FINGERPRINT":
+        reg = (dossier_data.get("dns") or {}).get("registrar") or ""
+        return f"Registrar {reg} + NS/CDN fingerprint" if reg else ITEM_CATALOG[code]["default_basis"]
+    if code == "KLASTER_SIG1":
+        rows = dossier_data.get("cluster_rows") or []
+        return f"{len(rows)} domain berbagi sinyal klaster" if rows else ITEM_CATALOG[code]["default_basis"]
     if code == "LINK_ALT":
         mirrors = (dossier_data.get("alt_links") or {}).get("mirror_domains") or []
         return f"Halaman link alternatif ({len(mirrors)} mirror)" if mirrors else ITEM_CATALOG[code]["default_basis"]
     if code == "KLASTER_3":
         rows = dossier_data.get("cluster_rows") or []
-        return f"{len(rows)} domain, 3 kelas sinyal independen" if rows else ITEM_CATALOG[code]["default_basis"]
+        return f"{len(rows)} domain dengan >=2 kelas sinyal independen" if rows else ITEM_CATALOG[code]["default_basis"]
     if code == "PAY_BANK":
         for inst in (dossier_data.get("payments") or {}).get("instruments") or []:
             if inst.get("method") == "Bank":
                 acct = inst.get("account_name") or "-"
                 return f"{inst.get('detail', 'Rekening bank')} a/n {acct}"
+    if code == "PAY_EWALLET":
+        for inst in (dossier_data.get("payments") or {}).get("instruments") or []:
+            if inst.get("method") == "E-wallet":
+                acct = inst.get("account_name") or "-"
+                return f"{inst.get('detail', 'E-wallet')} a/n {acct}"
     if code == "PAY_QRIS":
         nmid = ((dossier_data.get("payments") or {}).get("qris") or {}).get("nmid")
         if nmid:
@@ -126,6 +198,9 @@ def _derive_item_basis(code: str, dossier_data: dict[str, Any]) -> str:
         prefix = (dossier_data.get("payments") or {}).get("va_prefix")
         if prefix:
             return f"Prefix VA {prefix} (gateway teridentifikasi)"
+    if code == "LEGAL_CLAIM":
+        lic = (dossier_data.get("legal_claims") or {}).get("license_claim") or ""
+        return f"Klaim legal ({lic})" if lic else ITEM_CATALOG[code]["default_basis"]
     if code == "ADS_NETWORK":
         adsense = (dossier_data.get("trackers") or {}).get("google_adsense") or []
         ad_nets = (dossier_data.get("trackers") or {}).get("ad_networks") or []
@@ -133,14 +208,30 @@ def _derive_item_basis(code: str, dossier_data: dict[str, Any]) -> str:
             return f"AdSense {adsense[0]}"
         if ad_nets:
             return f"Ad-network {', '.join(ad_nets[:2])}"
+    if code == "ADS_AUDIT":
+        tr = dossier_data.get("trackers") or {}
+        ids = (tr.get("google_analytics") or []) + (tr.get("google_tag_manager") or []) + (tr.get("meta_pixel") or [])
+        return f"Pelacak terdeteksi: {', '.join(ids[:2])}" if ids else ITEM_CATALOG[code]["default_basis"]
     if code == "ADS_REDIRECT":
         hops = (dossier_data.get("http") or {}).get("redirect_hops") or []
         if hops:
             return f"Rantai pengalihan {len(hops)} hop terdokumentasi"
+    if code == "ADS_STORE":
+        alt = dossier_data.get("alt_links") or {}
+        pkgs = alt.get("play_store_packages") or []
+        apks = alt.get("apk_links") or []
+        if pkgs:
+            return f"Play Store package {pkgs[0]}"
+        if apks:
+            return f"Distribusi APK teridentifikasi ({apks[0]})"
     if code == "ACT_TICKET":
-        ref_id = _first_abuse_ref_id(dossier_data)
+        ref_id = _first_ticket_ref_id(dossier_data)
         if ref_id:
-            return f"Tiket abuse {ref_id}"
+            return f"Tiket abuse tercatat Ref ID {ref_id}"
+    if code == "ACT_ADUAN":
+        ref_id = _first_aduan_ref_id(dossier_data)
+        if ref_id:
+            return f"Aduan Komdigi/TrustPositif Ref ID {ref_id}"
     return ITEM_CATALOG[code]["default_basis"]
 
 
@@ -148,6 +239,29 @@ def _first_abuse_ref_id(dossier_data: dict[str, Any]) -> str:
     for ticket in dossier_data.get("abuse_tickets") or []:
         ref = str(ticket.get("ref_id") or "").strip()
         if ref:
+            return ref
+    return ""
+
+
+def _is_komdigi_ticket(ticket: dict[str, Any]) -> bool:
+    blob = f"{ticket.get('channel') or ''} {ticket.get('target') or ''}".lower()
+    return any(tok in blob for tok in ("komdigi", "aduan", "trustpositif"))
+
+
+def _first_ticket_ref_id(dossier_data: dict[str, Any]) -> str:
+    """Prefer non-Komdigi abuse tickets (registrar, hosting, Cloudflare) for ACT_TICKET."""
+    for ticket in dossier_data.get("abuse_tickets") or []:
+        ref = str(ticket.get("ref_id") or "").strip()
+        if ref and not _is_komdigi_ticket(ticket):
+            return ref
+    return _first_abuse_ref_id(dossier_data)
+
+
+def _first_aduan_ref_id(dossier_data: dict[str, Any]) -> str:
+    """Strictly match Komdigi / TrustPositif tickets only for ACT_ADUAN."""
+    for ticket in dossier_data.get("abuse_tickets") or []:
+        ref = str(ticket.get("ref_id") or "").strip()
+        if ref and _is_komdigi_ticket(ticket):
             return ref
     return ""
 
@@ -183,7 +297,11 @@ def compute_claims_and_scores(
 
         entry: dict[str, Any] = {"item_code": code, "evidence_page": page_num}
         if code == "ACT_TICKET":
-            ref_id = _first_abuse_ref_id(dossier_data)
+            ref_id = _first_ticket_ref_id(dossier_data)
+            if ref_id:
+                entry["ref_id"] = ref_id
+        elif code == "ACT_ADUAN":
+            ref_id = _first_aduan_ref_id(dossier_data)
             if ref_id:
                 entry["ref_id"] = ref_id
         claims_json_entries.append(entry)
@@ -208,7 +326,7 @@ def compute_claims_and_scores(
         "claims": claims_json_entries,
         "cluster_claim": cluster_claim,
         "tools_used": list(dossier_data.get("tools_used") or ["curl/requests", "dns.google", "crt.sh", "urlscan.io", "playwright"]),
-        "ai_used": list(dossier_data.get("ai_used") or ["Jagantara.AI ML Classifier"]),
+        "ai_used": list(dossier_data.get("ai_used") or ["deepseek/deepseek-v4.1-flash:uncensored via api.netra.sh"]),
         "contact": str(dossier_data.get("contact") or "ketua@example.com").strip(),
     }
 
@@ -378,6 +496,25 @@ def build_dossier_artifacts(
     with open(data_path, "w", encoding="utf-8") as f:
         json.dump(dossier_data, f, indent=2, ensure_ascii=False)
 
+    receipts = dossier_data.get("evidence_receipts") or (dossier_data.get("dns") or {}).get("evidence_receipts") or []
+    receipts_filename = ""
+    receipts_path = ""
+    if receipts:
+        receipts_filename = "evidence_receipts.json"
+        receipts_path = os.path.join(out_dir, receipts_filename)
+        with open(receipts_path, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "submission_id": sub_id,
+                    "seed_domain": dossier_data.get("seed_domain", ""),
+                    "receipt_count": len(receipts),
+                    "evidence_receipts": receipts,
+                },
+                f,
+                indent=2,
+                ensure_ascii=False,
+            )
+
     drafts = generate_abuse_report_drafts(dossier_data)
     draft_blocks = []
     for dr in drafts:
@@ -395,6 +532,8 @@ def build_dossier_artifacts(
         zf.write(pdf_path, arcname=pdf_filename)
         zf.write(claims_path, arcname="claims.json")
         zf.write(drafts_path, arcname=drafts_filename)
+        if receipts_path:
+            zf.write(receipts_path, arcname=receipts_filename)
 
     return {
         "ok": True,
@@ -406,6 +545,8 @@ def build_dossier_artifacts(
         "claims_path": claims_path,
         "drafts_filename": drafts_filename,
         "drafts_path": drafts_path,
+        "receipts_filename": receipts_filename,
+        "receipts_path": receipts_path,
         "zip_filename": zip_filename,
         "zip_path": zip_path,
         "page_count": actual_pages,
@@ -586,14 +727,92 @@ def validate_dossier_preflight(dossier_data: dict[str, Any]) -> dict[str, Any]:
     )
 
     if "ACT_TICKET" in selected:
-        has_ref = bool(_first_abuse_ref_id(dossier_data))
+        has_ticket_ref = bool(_first_ticket_ref_id(dossier_data))
         add_check(
             "Ref ID Tiket Abuse (ACT_TICKET)",
-            "ok" if has_ref else "warning",
-            "Ref ID tiket abuse sudah tercatat." if has_ref else "ACT_TICKET dipilih tetapi belum ada Ref ID pada tabel tiket abuse.",
+            "ok" if has_ticket_ref else "warning",
+            "Ref ID tiket abuse registrar/hosting sudah tercatat." if has_ticket_ref else "ACT_TICKET dipilih tetapi belum ada Ref ID tiket abuse.",
+        )
+
+    if "ACT_ADUAN" in selected:
+        has_aduan_ref = bool(_first_aduan_ref_id(dossier_data))
+        add_check(
+            "Nomor Aduan Komdigi/TrustPositif (ACT_ADUAN)",
+            "ok" if has_aduan_ref else "error",
+            "Nomor aduan Komdigi/TrustPositif sudah tercatat."
+            if has_aduan_ref
+            else "ACT_ADUAN wajib memiliki nomor aduan resmi Komdigi/TrustPositif (bukan tiket registrar).",
+        )
+
+    if "LINK_ALT" in selected:
+        mirror_cnt = len((dossier_data.get("alt_links") or {}).get("mirror_domains") or [])
+        add_check(
+            "Minimal 2 Mirror (LINK_ALT)",
+            "ok" if mirror_cnt >= 2 else "warning",
+            f"{mirror_cnt} domain mirror tercatat untuk LINK_ALT." if mirror_cnt >= 2 else f"LINK_ALT membutuhkan minimal 2 domain mirror (saat ini {mirror_cnt}).",
+        )
+
+    if "KLASTER_3" in selected:
+        rows_2plus = sum(
+            1
+            for r in (dossier_data.get("cluster_rows") or [])
+            if len([s for s in str(r.get("signals") or "").split(",") if s.strip()]) >= 2
+        )
+        add_check(
+            "Klaster >=3 Domain 2 Sinyal (KLASTER_3)",
+            "ok" if rows_2plus >= 3 else "warning",
+            f"{rows_2plus} domain memiliki >=2 kelas sinyal." if rows_2plus >= 3 else f"KLASTER_3 membutuhkan minimal 3 domain dengan >=2 kelas sinyal (saat ini {rows_2plus}).",
+        )
+
+    shots = dossier_data.get("screenshots") or {}
+    section_shot_slot = {
+        "evid_basic": ("main", 3),
+        "cluster": ("alt", 4),
+        "payment": ("deposit", 5),
+        "ads": ("ads", 6),
+        "abuse": ("abuse", 8),
+    }
+    for sec, (slot_name, page_num) in section_shot_slot.items():
+        sec_codes = [c for c in selected if ITEM_CATALOG[c]["section"] == sec]
+        if not sec_codes:
+            continue
+        meta = shots.get(slot_name) or {}
+        has_img = isinstance(meta, dict) and bool(meta.get("path") or meta.get("data_uri"))
+        add_check(
+            f"Bukti Gambar Hal. {page_num} ({slot_name})",
+            "ok" if has_img else "error",
+            f"Screenshot '{slot_name}' tersedia untuk {', '.join(sec_codes)}."
+            if has_img
+            else f"Klaim {', '.join(sec_codes)} merujuk Hal. {page_num} yang belum memiliki screenshot. Validator panitia menolak bukti tanpa gambar.",
         )
 
     payments = dossier_data.get("payments") or {}
+    instruments = payments.get("instruments") or []
+    if "PAY_BANK" in selected:
+        has_bank = any(i.get("method") == "Bank" for i in instruments)
+        add_check(
+            "Rekening Bank Publik (PAY_BANK)",
+            "ok" if has_bank else "warning",
+            "Rekening bank publik tercatat." if has_bank else "PAY_BANK dipilih tetapi belum ada instrumen Bank pada tabel pembayaran.",
+        )
+
+    if "PAY_EWALLET" in selected:
+        has_ew = any(i.get("method") == "E-wallet" for i in instruments)
+        add_check(
+            "E-Wallet Publik (PAY_EWALLET)",
+            "ok" if has_ew else "warning",
+            "Instrumen e-wallet publik tercatat." if has_ew else "PAY_EWALLET dipilih tetapi belum ada instrumen E-wallet pada tabel pembayaran.",
+        )
+
+    if "ADS_STORE" in selected:
+        alt_links = dossier_data.get("alt_links") or {}
+        has_app = bool(alt_links.get("apk_links") or alt_links.get("play_store_packages"))
+        add_check(
+            "APK / Play Store (ADS_STORE)",
+            "ok" if has_app else "warning",
+            "Referensi APK / Play Store terisi." if has_app else "ADS_STORE dipilih tetapi daftar APK / Play Store masih kosong.",
+        )
+
     if "PAY_QRIS" in selected:
         nmid = str((payments.get("qris") or {}).get("nmid") or "").strip()
         add_check(

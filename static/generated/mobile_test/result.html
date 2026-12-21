@@ -363,6 +363,17 @@
       .kpi-bar-red    { background: var(--danger); }
       .kpi-bar-orange { background: var(--warning); }
       .kpi-bar-green  { background: var(--success); }
+      .kpi-bar-gold   { background: var(--gold); }
+      .kpi-bar-blue   { background: var(--navy); }
+
+      .kpi-value.gold { color: var(--gold); }
+      .kpi-value.blue { color: var(--navy); }
+
+      .prog-fill-red   { background: var(--danger) !important; }
+      .prog-fill-green { background: var(--success) !important; }
+
+      .feat-val.red   { color: var(--danger); font-weight: 700; }
+      .feat-val.green { color: var(--success); font-weight: 700; }
 
       .kpi-label {
         font-size: 11px;
@@ -1311,11 +1322,14 @@
           </span>
           <span class="meta-chip">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            AI-Powered Detection
+            Pipeline ML + Multimodal
+          </span>
+          <span class="meta-chip" style="background:rgba(239,68,68,0.25);color:#fff;font-weight:700;">
+            Prediksi: [ ! ] JUDI ONLINE / MALICIOUS
           </span>
           <span class="meta-chip">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            Risk Score: 100/100
+            Confidence: 99.98%
           </span>
         </div>
       </div>
@@ -1350,43 +1364,51 @@
             </svg>
           </div>
           <div class="status-content">
-            <div class="status-label">Status Keamanan Website</div>
-            <div class="status-title malicious">BERBAHAYA — URL Terdeteksi Malicious / Judol</div>
-            <div class="status-sub">Website ini terdeteksi sebagai berbahaya. Hindari mengakses atau mempercayai kontennya.</div>
+            <div class="status-label">Status Analisis Keamanan (Model ML & Roboflow)</div>
+            <div class="status-title malicious">[ ! ] JUDI ONLINE / MALICIOUS</div>
+            <div class="status-sub">Target terdeteksi sebagai situs judi online / konten promosi perjudian dengan confidence <strong>99.98%</strong>.</div>
           </div>
-          <span class="status-badge-pill malicious">HIGH RISK</span>
+          <span class="status-badge-pill malicious">JUDOL / HIGH RISK</span>
         </div>
       
 
-      <!-- 3. KPI CARDS -->
+      <!-- 3. KPI CARDS (SINKRON DENGAN PREDICT.PY) -->
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-bar kpi-bar-red"></div>
-          <div class="kpi-label">Tingkat Ancaman</div>
-          <div class="kpi-value red">
-            TINGGI
+          <div class="kpi-label">Hasil Prediksi Utama</div>
+          <div class="kpi-value red" style="font-size:32px;">
+            JUDOL
           </div>
           <div class="kpi-desc">
-            Website terdeteksi berbahaya
+            [ ! ] Terdeteksi Judi Online / Malicious
           </div>
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-bar kpi-bar-orange"></div>
-          <div class="kpi-label">Kerentanan Ditemukan</div>
-          <div class="kpi-value orange" id="vulnCount" data-value="4">0</div>
-          <div class="kpi-desc">Celah keamanan dari sinyal ML</div>
+          <div class="kpi-bar kpi-bar-gold"></div>
+          <div class="kpi-label">Model Confidence (Akurasi)</div>
+          <div class="kpi-value gold">99.98%</div>
+          <div class="kpi-desc">Tingkat keyakinan klasifikasi AI</div>
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-bar kpi-bar-green"></div>
-          <div class="kpi-label">URL Anomali</div>
-          <div class="kpi-value red" id="anomalyCount" data-value="6">0</div>
-          <div class="kpi-desc">Link mencurigakan dari pola URL</div>
+          <div class="kpi-bar kpi-bar-red"></div>
+          <div class="kpi-label">Deteksi Visual & OCR Banner</div>
+          <div class="kpi-value red" style="font-size:32px;">
+            
+              1 BANNER
+            
+          </div>
+          <div class="kpi-desc">
+            
+              Ditemukan visual banner promosi judol
+            
+          </div>
         </div>
       </div>
 
-      <!-- 4. ML ANALYSIS -->
+      <!-- 4. ML ANALYSIS (FORMAT IDENTIK PREDICT.PY) -->
       <div class="ml-section">
         <div class="card" style="margin-bottom:24px;">
           <div class="section-header">
@@ -1396,7 +1418,7 @@
                   <path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/>
                 </svg>
               </div>
-              AI Security Analysis (ML Model)
+              AI Security Analysis (Model ML & Roboflow Multimodal)
             </div>
           </div>
 
@@ -1405,42 +1427,50 @@
             <div class="sub-card">
               <div class="sub-label">Prediksi Keamanan</div>
               
-                <div class="verdict-label malicious">⚠ MALICIOUS</div>
-                <div class="verdict-sub">URL terdeteksi berbahaya / judol</div>
+                <div class="verdict-label malicious">⚠ JUDI ONLINE / MALICIOUS</div>
+                <div class="verdict-sub">Target terdeteksi sebagai konten perjudian</div>
               
 
               <div style="margin-top:16px;">
                 <div class="conf-label">
                   <span>Confidence Level</span>
-                  <span class="conf-value">100.0%</span>
+                  <span class="conf-value">99.98%</span>
                 </div>
                 <div class="conf-bg">
-                  <div class="conf-fill" style="width:99.9999936056746%"></div>
+                  <div class="conf-fill" style="width:99.97719226331229%"></div>
                 </div>
               </div>
             </div>
 
             <!-- Probability -->
             <div class="sub-card">
-              <div class="sub-label">Analisis Probabilitas</div>
+              <div class="sub-label">Probabilitas Tiap Kelas</div>
               
                 <div class="prog-row">
                   <div class="prog-header">
-                    <span class="prog-name">judol</span>
-                    <span class="prog-pct">100.0%</span>
+                    <span class="prog-name">
+                      
+                        [ ! ] JUDOL
+                      
+                    </span>
+                    <span class="prog-pct">99.98%</span>
                   </div>
                   <div class="prog-bg">
-                    <div class="prog-fill" style="width:99.9999936056746%"></div>
+                    <div class="prog-fill prog-fill-red" style="width:99.97719226331229%"></div>
                   </div>
                 </div>
               
                 <div class="prog-row">
                   <div class="prog-header">
-                    <span class="prog-name">safe</span>
-                    <span class="prog-pct">0.0%</span>
+                    <span class="prog-name">
+                      
+                        [ V ] SAFE
+                      
+                    </span>
+                    <span class="prog-pct">0.02%</span>
                   </div>
                   <div class="prog-bg">
-                    <div class="prog-fill" style="width:0.0%"></div>
+                    <div class="prog-fill prog-fill-green" style="width:0.02%"></div>
                   </div>
                 </div>
               
@@ -1448,7 +1478,7 @@
 
             <!-- URL Metadata -->
             <div class="sub-card">
-              <div class="sub-label">URL Metadata</div>
+              <div class="sub-label">URL & Page Metadata</div>
               <div class="meta-row">
                 <div class="meta-key">Page Title</div>
                 <div class="meta-val ">
@@ -1458,40 +1488,66 @@
               <div class="meta-row">
                 <div class="meta-key">Meta Description</div>
                 <div class="meta-val ">
-                  Hasil analisis visual Roboflow dan ekstraksi OCR: FITUR BARU SCATTER EMAS FITUR BARU SCATTER EMAS 88 &#39;TUS SLOT RESMI HABANERO STATUS BANK...
+                  Hasil analisis visual Roboflow dan ekstraksi OCR: FITUR BARU SCATTER EMAS 88 &#39;TUS SLOT RESMI HABANERO STATUS BANK...
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Detected Features -->
+          <!-- Detected Features & Heuristics (Identik predict.py) -->
           
-          <div style="margin-top:16px;">
-            <div class="sub-label" style="margin-bottom:10px;">Detected Features</div>
-            <div class="features-grid-inner">
+          <div style="margin-top:20px;">
+            <div class="sub-label" style="margin-bottom:12px;">Indikator & Heuristik Utama (Sesuai Pipeline predict.py)</div>
+            <div class="features-grid-inner" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));">
               <div class="feat-item">
-                <div class="feat-key">Domain Entropy</div>
-                <div class="feat-val">3.122</div>
+                <div class="feat-key">Keyword Judol Hits</div>
+                <div class="feat-val red">
+                  6 kata
+                </div>
               </div>
               <div class="feat-item">
                 <div class="feat-key">Keyword Density</div>
-                <div class="feat-val">0.250</div>
+                <div class="feat-val">0.1579</div>
               </div>
               <div class="feat-item">
-                <div class="feat-key">Judol Hits</div>
-                <div class="feat-val">8</div>
+                <div class="feat-key">Domain Entropy</div>
+                <div class="feat-val">0.0000</div>
               </div>
               <div class="feat-item">
                 <div class="feat-key">Suspicious TLD</div>
-                <div class="feat-val">0</div>
+                <div class="feat-val ">
+                  TIDAK
+                </div>
               </div>
               <div class="feat-item">
-                <div class="feat-key">URL Length</div>
-                <div class="feat-val">17</div>
+                <div class="feat-key">Suspicious Subdomain</div>
+                <div class="feat-val">0.00</div>
               </div>
               <div class="feat-item">
-                <div class="feat-key">HTTPS</div>
-                <div class="feat-val">No</div>
+                <div class="feat-key">Redirect Indicator</div>
+                <div class="feat-val">1.00</div>
+              </div>
+              <div class="feat-item">
+                <div class="feat-key">Shadow Raw IP Host</div>
+                <div class="feat-val ">
+                  TIDAK
+                </div>
+              </div>
+              <div class="feat-item">
+                <div class="feat-key">Judol Ad Networks</div>
+                <div class="feat-val ">
+                  TIDAK
+                </div>
+              </div>
+              <div class="feat-item">
+                <div class="feat-key">Piracy Ad Carrier</div>
+                <div class="feat-val ">
+                  TIDAK
+                </div>
+              </div>
+              <div class="feat-item">
+                <div class="feat-key">Protokol HTTPS</div>
+                <div class="feat-val">TIDAK</div>
               </div>
             </div>
           </div>
@@ -1499,21 +1555,19 @@
 
           <!-- Detection Reasons -->
           <div style="margin-top:16px;">
-            <div class="sub-label" style="margin-bottom:8px;">Alasan Deteksi</div>
+            <div class="sub-label" style="margin-bottom:8px;">Alasan Deteksi & Sinyal Aktif</div>
             <div class="indicator-wrap">
               
                 
-                  <span class="indicator-tag">Model classifies this URL as malicious</span>
+                  <span class="indicator-tag">Model ML mengklasifikasikan target ini sebagai JUDI ONLINE / MALICIOUS</span>
                 
-                  <span class="indicator-tag">8 gambling-related keyword hit(s) found</span>
+                  <span class="indicator-tag">6 kata kunci indikator judi online terdeteksi</span>
                 
-                  <span class="indicator-tag">HTTPS is not enabled</span>
+                  <span class="indicator-tag">Deteksi visual Roboflow: 1 banner promosi judi online terdeteksi</span>
                 
-                  <span class="indicator-tag">Keyword density is unusually high</span>
+                  <span class="indicator-tag">Ekstraksi teks OCR banner menemukan kata kunci judol: slot, scatter, 88, bank, habanero, status bank, emas</span>
                 
-                  <span class="indicator-tag">Visual gambling banner detected by Roboflow Workflow (2 banner)</span>
-                
-                  <span class="indicator-tag">OCR ekstraksi teks banner mendeteksi kata judol (status bank, habanero, slot, bank, 88, emas, scatter)</span>
+                  <span class="indicator-tag">Protokol transfer tidak menggunakan enkripsi HTTPS</span>
                 
               
             </div>
@@ -1542,29 +1596,22 @@
             
               
                 <div class="vuln-item">
-                  <div class="vuln-title">1. Judol Keyword Match</div>
-                  <div class="vuln-desc">Page content or URL contains gambling/judol indicators that often appear on malicious pages.</div>
+                  <div class="vuln-title">1. Kata Kunci Judol Terdeteksi</div>
+                  <div class="vuln-desc">Ditemukan 6 kemunculan istilah perjudian online pada konten atau struktur URL.</div>
                   <span class="tag tag-red">HIGH</span>
                   <span class="tag tag-gray">Content Signals</span>
                 </div>
               
                 <div class="vuln-item">
-                  <div class="vuln-title">2. No HTTPS</div>
-                  <div class="vuln-desc">The URL does not use HTTPS, so traffic can be intercepted or modified in transit.</div>
-                  <span class="tag tag-red">HIGH</span>
-                  <span class="tag tag-gray">Transport Security</span>
-                </div>
-              
-                <div class="vuln-item">
-                  <div class="vuln-title">3. Visual Gambling Ad Detection</div>
-                  <div class="vuln-desc">Roboflow workflow mendeteksi 2 banner judi online dengan bounding box visual.</div>
+                  <div class="vuln-title">2. Visual Gambling Ad Detection</div>
+                  <div class="vuln-desc">Roboflow workflow mendeteksi 1 banner promosi judi online dengan bounding box visual.</div>
                   <span class="tag tag-red">CRITICAL</span>
-                  <span class="tag tag-gray">Computer Vision Analysis</span>
+                  <span class="tag tag-gray">Computer Vision</span>
                 </div>
               
                 <div class="vuln-item">
-                  <div class="vuln-title">4. OCR Gambling Keywords in Banners</div>
-                  <div class="vuln-desc">Windows Media OCR membaca teks visual pada banner dan mendeteksi istilah perjudian online: status bank, habanero, slot, bank, 88, emas, scatter.</div>
+                  <div class="vuln-title">3. OCR Gambling Keywords</div>
+                  <div class="vuln-desc">Windows Media OCR membaca teks visual pada gambar banner dan mendeteksi istilah perjudian: slot, scatter, 88, bank, habanero, status bank, emas.</div>
                   <span class="tag tag-red">CRITICAL</span>
                   <span class="tag tag-gray">Optical Character Recognition</span>
                 </div>
@@ -1590,55 +1637,10 @@
 
           <div id="anomalyDetails">
             
-              
-                <div class="anomaly-item">
-                  <div class="anomaly-url">file://banner.jpg</div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <div class="anomaly-risk">Terdeteksi visual banner judi online (2 banner)</div>
-                    <span class="tag tag-orange">ANOMALY</span>
-                  </div>
-                </div>
-              
-                <div class="anomaly-item">
-                  <div class="anomaly-url">file://banner.jpg</div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <div class="anomaly-risk">Teks dalam banner mengandung kata judol: status bank, habanero, slot, bank, 88, emas, scatter</div>
-                    <span class="tag tag-orange">ANOMALY</span>
-                  </div>
-                </div>
-              
-                <div class="anomaly-item">
-                  <div class="anomaly-url">file://banner.jpg/admin</div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <div class="anomaly-risk">Admin surface exposed</div>
-                    <span class="tag tag-orange">ANOMALY</span>
-                  </div>
-                </div>
-              
-                <div class="anomaly-item">
-                  <div class="anomaly-url">file://banner.jpg/login</div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <div class="anomaly-risk">Credential harvesting pattern</div>
-                    <span class="tag tag-orange">ANOMALY</span>
-                  </div>
-                </div>
-              
-                <div class="anomaly-item">
-                  <div class="anomaly-url">file://banner.jpg</div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <div class="anomaly-risk">Traffic transmitted without TLS</div>
-                    <span class="tag tag-orange">ANOMALY</span>
-                  </div>
-                </div>
-              
-                <div class="anomaly-item">
-                  <div class="anomaly-url">file://banner.jpg</div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <div class="anomaly-risk">Judol/gambling keyword surface</div>
-                    <span class="tag tag-orange">ANOMALY</span>
-                  </div>
-                </div>
-              
+              <div class="empty-state">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                Tidak ada pola URL anomali terdeteksi
+              </div>
             
           </div>
         </div>
@@ -1676,7 +1678,7 @@
                 <div class="sub-label" style="margin-bottom:10px;">Original Screenshot</div>
                 
                   <div class="img-frame">
-                    <img src="/static/generated/roboflow/upload_431bacc7c4df4eb38515a854aaf700e2_banner.jpg" alt="Website screenshot" />
+                    <img src="/static/generated/roboflow/upload_f9ca1cfee8194968b4dbc294fc91ded7_banner.jpg" alt="Website screenshot" />
                   </div>
                 
               </div>
@@ -1685,7 +1687,7 @@
                 <div class="sub-label" style="margin-bottom:10px;">Annotated Result <span style="color:var(--text-sec);font-weight:400;text-transform:none;letter-spacing:0;">(Roboflow output)</span></div>
                 
                   <div class="img-frame">
-                    <img src="/static/generated/roboflow/annotated_387d550c605347dea633dd586687025d.jpg" alt="Annotated screenshot" />
+                    <img src="/static/generated/roboflow/annotated_413b7b496b134ec4a252102246b2a752.jpg" alt="Annotated screenshot" />
                   </div>
                 
               </div>
@@ -1700,7 +1702,7 @@
               </div>
               <div class="rf-stat">
                 <div class="rf-stat-label">Detections</div>
-                <div class="rf-stat-value" style="color:var(--navy)">2</div>
+                <div class="rf-stat-value" style="color:var(--navy)">1</div>
               </div>
               <div class="rf-stat">
                 <div class="rf-stat-label">Scan Status</div>
@@ -1727,17 +1729,6 @@
                 </thead>
                 <tbody>
                   
-                    
-                      <tr>
-                        <td><strong>gambling advertisement</strong></td>
-                        <td>51.2%</td>
-                        <td class="mono">x=280.0, y=298.5, w=556.0, h=573.0</td>
-                        <td>
-                          
-                            <span class="tag tag-red">Advertisement / Judol</span>
-                          
-                        </td>
-                      </tr>
                     
                       <tr>
                         <td><strong>judi online banner</strong></td>
@@ -1775,37 +1766,7 @@
                     <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;">
                       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
                         <span style="font-size:13px;font-weight:700;color:var(--navy);">
-                          Banner Target #1 <span style="font-size:11px;font-weight:500;color:var(--text-sec);">(gambling advertisement — 51.2%)</span>
-                        </span>
-                        
-                          <span style="font-size:11px;color:var(--danger);font-weight:700;background:rgba(239,68,68,0.1);padding:2px 8px;border-radius:4px;">
-                            2 kata kunci judol
-                          </span>
-                        
-                      </div>
-                      <div style="font-family:'DM Mono',monospace;font-size:12px;color:var(--text-pri);background:#fff;padding:10px 12px;border-radius:6px;border:1px solid rgba(10,31,56,0.08);margin-bottom:8px;line-height:1.5;">
-                        "FITUR BARU SCATTER EMAS"
-                      </div>
-                      
-                        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-                          <span style="font-size:11px;color:var(--text-sec);font-weight:500;">Kata Kunci Teridentifikasi:</span>
-                          
-                            <span style="display:inline-flex;align-items:center;gap:4px;background:rgba(239,68,68,0.12);color:var(--danger);font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;border:1px solid rgba(239,68,68,0.25);">
-                              #scatter
-                            </span>
-                          
-                            <span style="display:inline-flex;align-items:center;gap:4px;background:rgba(239,68,68,0.12);color:var(--danger);font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;border:1px solid rgba(239,68,68,0.25);">
-                              #emas
-                            </span>
-                          
-                        </div>
-                      
-                    </div>
-                  
-                    <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;">
-                      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-                        <span style="font-size:13px;font-weight:700;color:var(--navy);">
-                          Banner Target #2 <span style="font-size:11px;font-weight:500;color:var(--text-sec);">(judi online banner — 69.1%)</span>
+                          Banner Target #1 <span style="font-size:11px;font-weight:500;color:var(--text-sec);">(judi online banner — 69.1%)</span>
                         </span>
                         
                           <span style="font-size:11px;color:var(--danger);font-weight:700;background:rgba(239,68,68,0.1);padding:2px 8px;border-radius:4px;">
@@ -1880,22 +1841,22 @@
                 
                   <li class="rec-item">
                     <span class="rec-num">1</span>
-                    <span>Treat the page as unsafe and avoid submitting any credentials or tokens.</span>
+                    <span>Segera blokir akses ke URL/domain ini di gateway jaringan atau browser protection layer.</span>
                   </li>
                 
                   <li class="rec-item">
                     <span class="rec-num">2</span>
-                    <span>Enable HTTPS and renew the TLS certificate immediately.</span>
+                    <span>WASPADA: Hindari memasukkan data identitas, perbankan, atau transaksi pada situs ini.</span>
                   </li>
                 
                   <li class="rec-item">
                     <span class="rec-num">3</span>
-                    <span>Block the URL at the gateway or browser protection layer until reviewed.</span>
+                    <span>Lakukan pelaporan ke kanal aduan Kominfo/Komdigi terkait peredaran situs judi online.</span>
                   </li>
                 
                   <li class="rec-item">
                     <span class="rec-num">4</span>
-                    <span>Verify the domain ownership and certificate status before allowing access.</span>
+                    <span>Periksa script pihak ketiga yang disusupkan pada server jika domain adalah milik instansi legal yang terkompromi.</span>
                   </li>
                 
               
@@ -1918,10 +1879,10 @@
             <div class="risk-row">
               <div class="risk-meta">
                 <span class="risk-name">Risiko Kompromis</span>
-                <span class="risk-pct">100%</span>
+                <span class="risk-pct">99%</span>
               </div>
               <div class="risk-bg">
-                <div class="risk-fill-red" style="width:100%"></div>
+                <div class="risk-fill-red" style="width:99%"></div>
               </div>
               <div class="risk-sub">Critical Risk</div>
             </div>
@@ -1929,21 +1890,21 @@
             <div class="risk-row">
               <div class="risk-meta">
                 <span class="risk-name">Kerentanan Umum</span>
-                <span class="risk-pct">72%</span>
+                <span class="risk-pct">54%</span>
               </div>
               <div class="risk-bg">
-                <div class="risk-fill-orange" style="width:72%"></div>
+                <div class="risk-fill-orange" style="width:54%"></div>
               </div>
-              <div class="risk-sub">4 item(s) exposed</div>
+              <div class="risk-sub">3 item(s) exposed</div>
             </div>
 
             <div class="risk-row">
               <div class="risk-meta">
                 <span class="risk-name">Data Breach Likelihood</span>
-                <span class="risk-pct">120%</span>
+                <span class="risk-pct">90%</span>
               </div>
               <div class="risk-bg">
-                <div class="risk-fill-navy" style="width:120%"></div>
+                <div class="risk-fill-navy" style="width:90%"></div>
               </div>
               <div class="risk-sub">Keyword-driven risk signal</div>
             </div>

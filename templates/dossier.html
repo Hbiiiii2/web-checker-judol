@@ -931,8 +931,8 @@
                 <input type="number" id="ed-sitemap-count" />
               </div>
               <div class="field-group">
-                <label class="field-label">Sampel URL Sitemap (1 per baris)</label>
-                <textarea id="ed-sitemap-urls" class="mono"></textarea>
+                <label class="field-label">Daftar URL Sitemap (1 per baris)</label>
+                <textarea id="ed-sitemap-urls" class="mono" rows="10"></textarea>
               </div>
               <div class="field-group">
                 <label class="field-label">Cuplikan /robots.txt</label>
@@ -1074,15 +1074,24 @@
   <script>
     const ITEM_CATALOG = {
       EVID_BASIC: { points: 1, page: 3, label: "Domain aktif + screenshot + ringkasan" },
-      LINK_ALT: { points: 2, page: 4, label: "Halaman link alternatif / mirror" },
-      KLASTER_SIG2: { points: 2, page: 4, label: "Favicon + tracker + SAN cocok" },
-      KLASTER_3: { points: 3, page: 4, label: "Klaster 3 kelas sinyal independen" },
+      EVID_ACTIVE: { points: 1, page: 3, label: "Header HTTP, DNS A/NS, ASN, arsip" },
+      EVID_KEYWORD: { points: 1, page: 3, label: "Kata kunci judol, RTP, deposit/WD" },
+      EVID_FINGERPRINT: { points: 1, page: 3, label: "Registrar, hosting/ASN, CDN" },
+      LINK_ALT: { points: 2, page: 4, label: "Halaman link alternatif / >=2 mirror" },
+      KLASTER_SIG1: { points: 1, page: 4, label: "1 sinyal klaster terverifikasi" },
+      KLASTER_SIG2: { points: 2, page: 4, label: "Min. 2 sinyal dari 2 kelas independen" },
+      KLASTER_3: { points: 3, page: 4, label: "Min. 3 domain dengan >=2 kelas sinyal" },
       PAY_BANK: { points: 4, page: 5, label: "Rekening bank publik" },
+      PAY_EWALLET: { points: 4, page: 5, label: "E-wallet deposit publik" },
       PAY_QRIS: { points: 4, page: 5, label: "NMID QRIS terdaftar" },
       PAY_VA: { points: 4, page: 5, label: "Prefix Virtual Account (SEMI)" },
-      ADS_NETWORK: { points: 3, page: 6, label: "AdSense / Ad-network terdeteksi" },
+      LEGAL_CLAIM: { points: 2, page: 6, label: "Klaim lisensi, ToS, badge 18+" },
+      ADS_NETWORK: { points: 3, page: 6, label: "AdSense / Meta Pixel / Ad-network" },
       ADS_REDIRECT: { points: 3, page: 6, label: "Rantai pengalihan iklan" },
-      ACT_TICKET: { points: 3, page: 8, label: "Tiket abuse terkirim (Ref ID)" }
+      ADS_AUDIT: { points: 3, page: 6, label: "Audit pelacak lengkap (GA/GTM/afiliasi)" },
+      ADS_STORE: { points: 3, page: 6, label: "APK atau Play Store listing teridentifikasi" },
+      ACT_TICKET: { points: 3, page: 8, label: "Tiket abuse terkirim (Ref ID)" },
+      ACT_ADUAN: { points: 3, page: 8, label: "Aduan Komdigi terkirim (Ref ID)" }
     };
 
     const MAX_CAP = 20;
@@ -1159,7 +1168,7 @@
           abuse: { path: "", caption: "Screenshot 05 | halaman konfirmasi tiket abuse" }
         },
         tools_used: ["curl/requests", "dns.google", "rdap.org", "crt.sh", "urlscan.io", "playwright"],
-        ai_used: ["Jagantara.AI ML Classifier"]
+        ai_used: ["deepseek/deepseek-v4.1-flash:uncensored via api.netra.sh"]
       };
     }
 
@@ -1414,11 +1423,15 @@
       const selected = Object.keys(ITEM_CATALOG).filter(c => state.selected_claims.includes(c));
       let raw = 0;
       const claims = [];
+      const isKomdigi = t => /komdigi|aduan|trustpositif/i.test(`${t.channel || ""} ${t.target || ""}`);
       const firstRef = (state.abuse_tickets || []).map(t => (t.ref_id || "").trim()).find(Boolean) || "";
+      const ticketRef = (state.abuse_tickets || []).filter(t => !isKomdigi(t)).map(t => (t.ref_id || "").trim()).find(Boolean) || firstRef;
+      const aduanRef = (state.abuse_tickets || []).filter(t => isKomdigi(t)).map(t => (t.ref_id || "").trim()).find(Boolean) || "";
       selected.forEach(code => {
         raw += ITEM_CATALOG[code].points;
         const entry = { item_code: code, evidence_page: ITEM_CATALOG[code].page };
-        if (code === "ACT_TICKET" && firstRef) entry.ref_id = firstRef;
+        if (code === "ACT_TICKET" && ticketRef) entry.ref_id = ticketRef;
+        else if (code === "ACT_ADUAN" && aduanRef) entry.ref_id = aduanRef;
         claims.push(entry);
       });
       const seed = (state.seed_domain || "").trim();

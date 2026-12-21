@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr \
     tesseract-ocr-ind \
     tesseract-ocr-eng \
+    python3-pip \
     && rm -rf /var/lib/apt/lists/*
 
 # Install python dependencies
