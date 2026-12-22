@@ -30,8 +30,8 @@ if [ "$(id -u)" -eq 0 ]; then
 fi
 
 if ! sudo -n true 2>/dev/null; then
-  echo "[!] User ini tidak punya akses sudo tanpa password. Silakan setup sudo dulu."
-  exit 1
+  echo "[i] Meminta akses sudo untuk instalasi & DNS port 53..."
+  sudo -v || { echo "[!] Gagal mendapatkan akses sudo."; exit 1; }
 fi
 
 # ------------------------------------------------------------------------------
@@ -58,12 +58,8 @@ sudo apt-get install -y \
 echo "[2/7] Menyiapkan source code di $PROJECT_DIR ..."
 
 if [ ! -d "$PROJECT_DIR" ]; then
-  echo "[i] Repository belum ada. Masukkan URL git repo Anda:"
-  read -r -p "Git repo URL (contoh https://github.com/user/repo.git): " GIT_URL
-  if [ -z "$GIT_URL" ]; then
-    echo "[!] Git URL wajib diisi."
-    exit 1
-  fi
+  GIT_URL="${GIT_URL:-https://github.com/Hbiiiii2/web-checker-judol.git}"
+  echo "[i] Repository belum ada, clone dari $GIT_URL ..."
   git clone "$GIT_URL" "$PROJECT_DIR"
 else
   echo "[i] Repository sudah ada, melakukan git pull..."
