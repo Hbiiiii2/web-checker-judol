@@ -1,0 +1,623 @@
+"""Asynchronous 2-stage ML + Visual/OCR domain inspector for Jagantara DNS Guard."""
+
+from __future__ import annotations
+
+import logging
+import queue
+import re
+import threading
+import time
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from urllib.parse import urlparse
+
+import predict
+from dns_guard.allowlist import (
+    extract_registrable_domain,
+    is_builtin_safe,
+    is_known_judol_ad_network,
+    is_valid_public_domain,
+    normalize_domain,
+)
+from dns_guard.config import DNSGuardConfig
+from dns_guard.storage import DNSGuardStorage
+
+try:
+    import visual_detector
+except Exception:
+    visual_detector = None
+
+LOGGER = logging.getLogger("dns_guard.inspector")
+
+# Strong compound gambling domain patterns for optional instant strict pre-block
+# (kept deliberately conservative to avoid false positives).
+_STRONG_DOMAIN_COMPOUND_RE = re.compile(
+    r"(judol|slotgacor|gacorslot|maxwinslot|slotmaxwin|bandartogel|situsjudi|agenslot|rtpslot|dewaslot|rajazeus|pragmaticslot)",
+    re.IGNORECASE,
+)
+
+
+def _extract_judol_prob(probabilities: Dict[str, Any], label: str, confidence: float) -> float:
+    if not isinstance(probabilities, dict):
+        return confidence if str(label).lower() in ("judol", "malicious") else (1.0 - confidence)
+    for key in ("judol", "malicious", "gambling"):
+        if key in probabilities:
+            try:
+                return float(probabilities[key])
+            except (TypeError, ValueError):
+                pass
+    if str(label).lower() in ("judol", "malicious"):
+        return float(confidence or 0.0)
+    return max(0.0, 1.0 - float(confidence or 0.0))
+
+
+def _summarize_indicators(features: Dict[str, Any], visual_res: Dict[str, Any]) -> List[str]:
+    indicators: List[str] = []
+    if not isinstance(features, dict):
+        features = {}
+    hits = int(features.get("judol_hits_total", 0) or 0)
+    if hits > 0:
+        indicators.append(f"{hits} keyword judol terdeteksi")
+    if features.get("is_suspicious_tld"):
+        indicators.append("TLD berisiko tinggi")
+    if features.get("ad_networks_found"):
+        indicators.append("Ad-network judol: " + ", ".join(features["ad_networks_found"][:4]))
+    if features.get("piracy_found"):
+        indicators.append("Piracy carrier: " + ", ".join(features["piracy_found"][:4]))
+    if features.get("is_raw_ip"):
+        indicators.append("Raw IP shadow host")
+
+    if isinstance(visual_res, dict):
+        rf = visual_res.get("roboflow") or {}
+        ocr = visual_res.get("ocr") or {}
+        if rf.get("gambling_detected") or int(rf.get("ad_count", 0) or 0) > 0:
+            indicators.append(f"Visual Roboflow: {rf.get('ad_count', 0)} banner judol")
+        ocr_kws = ocr.get("ocr_keywords_found") or []
+        if ocr_kws:
+            indicators.append("OCR banner: " + ", ".join(ocr_kws[:6]))
+    return indicators
+
+
+class DomainInspector:
+    """Thread-pooled 2-stage ML domain inspector feeding Jagantara DNS Guard."""
+
+    def __init__(
+        self,
+        config: DNSGuardConfig,
+        storage: DNSGuardStorage,
+        on_blocklist_updated: Optional[Callable[[], None]] = None,
+        scrape_fn: Optional[Callable[..., Dict[str, Any]]] = None,
+        predict_fn: Optional[Callable[..., Dict[str, Any]]] = None,
+        visual_fn: Optional[Callable[..., Dict[str, Any]]] = None,
+        load_models_now: bool = True,
+    ) -> None:
+        self.config = config
+        self.storage = storage
+        self.on_blocklist_updated = on_blocklist_updated
+
+        self._scrape_fn = scrape_fn or predict.auto_scrape
+        self._predict_fn = predict_fn or predict.predict_single
+        self._visual_fn = visual_fn or (
+            visual_detector.analyze_target_visual_and_ocr if visual_detector else None
+        )
+
+        self._model = None
+        self._vectorizer = None
+        self._scaler = None
+        self._ml_lock = threading.Lock()
+
+        if load_models_now and predict_fn is None:
+            self._ensure_models_loaded()
+
+        self._queue: queue.Queue[Tuple[str, str, bool]] = queue.Queue(
+            maxsize=config.queue_max_size
+        )
+        self._in_queue: Set[str] = set()
+        self._active_inspections: Set[str] = set()
+        self._state_lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._workers: List[threading.Thread] = []
+
+    def _ensure_models_loaded(self) -> bool:
+        if self._model is not None and self._vectorizer is not None and self._scaler is not None:
+            return True
+        with self._ml_lock:
+            if self._model is not None:
+                return True
+            try:
+                self._model, self._vectorizer, self._scaler = predict.load_models()
+                LOGGER.info("[Inspector] ML models loaded successfully.")
+                return True
+            except Exception as exc:
+                LOGGER.error("[Inspector] Failed to load ML models: %s", exc)
+                return False
+
+    # ------------------------------------------------------------------
+    # Lifecycle
+    # ------------------------------------------------------------------
+    def start(self) -> None:
+        if self._workers:
+            return
+        self._stop_event.clear()
+        for idx in range(self.config.worker_threads):
+            t = threading.Thread(
+                target=self._worker_loop,
+                name=f"jagantara-ml-worker-{idx + 1}",
+                daemon=True,
+            )
+            t.start()
+            self._workers.append(t)
+        LOGGER.info(
+            "[Inspector] Started %d async ML inspection workers.",
+            len(self._workers),
+        )
+
+    def stop(self, timeout: float = 5.0) -> None:
+        self._stop_event.set()
+        for _ in self._workers:
+            try:
+                self._queue.put_nowait(("", "", False))
+            except queue.Full:
+                pass
+        for t in self._workers:
+            t.join(timeout=timeout)
+        self._workers.clear()
+
+    @property
+    def queue_size(self) -> int:
+        return self._queue.qsize()
+
+    def is_domain_being_inspected(self, domain: str) -> bool:
+        """Used by DNS server to prevent self-blocking while the inspector probes a host."""
+        d = normalize_domain(domain)
+        if not d:
+            return False
+        with self._state_lock:
+            if d in self._active_inspections:
+                return True
+            apex = extract_registrable_domain(d)
+            return apex in self._active_inspections
+
+    # ------------------------------------------------------------------
+    # Fast Lexical Pre-Check (< 2ms, zero network I/O)
+    # ------------------------------------------------------------------
+    def quick_lexical_check(self, domain: str) -> Optional[Dict[str, Any]]:
+        """Instant zero-I/O check for known gambling ad-networks or overt judol domains."""
+        d = normalize_domain(domain)
+        if not d or is_builtin_safe(d):
+            return None
+
+        if is_known_judol_ad_network(d):
+            return {
+                "source": "AUTO_ADNET",
+                "reason": f"Known gambling ad/popunder network ({d})",
+                "confidence": 0.98,
+                "risk_score": 98,
+            }
+
+        settings = self._live_settings()
+        if settings.get("strict_lexical_block", self.config.strict_lexical_block):
+            if _STRONG_DOMAIN_COMPOUND_RE.search(d):
+                return {
+                    "source": "AUTO_LEXICAL",
+                    "reason": f"Explicit gambling compound domain pattern ({d})",
+                    "confidence": 0.94,
+                    "risk_score": 94,
+                }
+        return None
+
+    # ------------------------------------------------------------------
+    # Queue Submission
+    # ------------------------------------------------------------------
+    def enqueue(self, domain: str, client_ip: str = "", force_visual: bool = False) -> bool:
+        d = normalize_domain(domain)
+        if not d or not is_valid_public_domain(d):
+            return False
+        with self._state_lock:
+            if d in self._in_queue or d in self._active_inspections:
+                return False
+            try:
+                self._queue.put_nowait((d, client_ip or "unknown", force_visual))
+                self._in_queue.add(d)
+                return True
+            except queue.Full:
+                LOGGER.warning("[Inspector] Queue full (%d); dropping %s", self.config.queue_max_size, d)
+                return False
+
+    def _worker_loop(self) -> None:
+        while not self._stop_event.is_set():
+            try:
+                domain, client_ip, force_visual = self._queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
+
+            if not domain:
+                self._queue.task_done()
+                continue
+
+            try:
+                self.inspect_domain(domain, client_ip=client_ip, force_visual=force_visual)
+            except Exception as exc:
+                LOGGER.exception("[Inspector] Error inspecting %s: %s", domain, exc)
+            finally:
+                with self._state_lock:
+                    self._in_queue.discard(domain)
+                self._queue.task_done()
+
+    # ------------------------------------------------------------------
+    # Core 2-Stage Inspection Pipeline
+    # ------------------------------------------------------------------
+    def _live_settings(self) -> Dict[str, Any]:
+        return self.storage.get_settings(
+            {
+                "mode": self.config.mode,
+                "ml_block_threshold": self.config.ml_block_threshold,
+                "ml_escalate_low": self.config.ml_escalate_low,
+                "enable_visual_escalation": self.config.enable_visual_escalation,
+                "strict_lexical_block": self.config.strict_lexical_block,
+            }
+        )
+
+    def _probe_http(self, domain: str, timeout: int) -> Tuple[str, Dict[str, Any]]:
+        """Probe HTTPS first, falling back to HTTP if HTTPS is unreachable."""
+        https_url = f"https://{domain}"
+        scraped = self._scrape_fn(https_url, timeout=timeout, verbose=False)
+        if scraped.get("reachable"):
+            return https_url, scraped
+
+        http_url = f"http://{domain}"
+        scraped_http = self._scrape_fn(http_url, timeout=timeout, verbose=False)
+        if scraped_http.get("reachable"):
+            return http_url, scraped_http
+        return https_url, scraped
+
+    def _run_ml_prediction(
+        self,
+        url: str,
+        title: str,
+        meta_description: str,
+        triggered_signals: str,
+        visual_result: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        if self._predict_fn is predict.predict_single:
+            self._ensure_models_loaded()
+        with self._ml_lock:
+            return self._predict_fn(
+                url=url,
+                title=title,
+                meta_description=meta_description,
+                triggered_signals=triggered_signals,
+                model=self._model,
+                vectorizer=self._vectorizer,
+                scaler=self._scaler,
+                auto_fetch=False,
+                auto_open=False,
+                visual_result=visual_result if visual_result is not None else {},
+                enable_visual=False,
+                verbose=False,
+            )
+
+    def inspect_domain(
+        self,
+        domain: str,
+        client_ip: str = "manual",
+        force_visual: bool = False,
+    ) -> Dict[str, Any]:
+        """Run Stage 1 (HTTP scrape + ML) and optional Stage 2 (Visual + OCR) on *domain*."""
+        d = normalize_domain(domain)
+        apex = extract_registrable_domain(d)
+        if not d or not is_valid_public_domain(d):
+            return {"domain": d, "status": "ERROR", "reason": "Invalid public domain"}
+
+        # Respect manual ALLOW rule and built-in safe list
+        rules = self.storage.load_rule_snapshot()
+        if rules.is_allowed(d) or is_builtin_safe(d):
+            self.storage.save_verdict(
+                domain=d,
+                status="WHITELISTED",
+                ml_label="safe",
+                confidence=1.0,
+                risk_score=0,
+                stage_used="ALLOWLIST",
+                client_ip=client_ip,
+                ttl_seconds=self.config.safe_cache_hours * 3600,
+                notes="Allowlisted domain",
+            )
+            return {"domain": d, "status": "WHITELISTED"}
+
+        with self._state_lock:
+            self._active_inspections.add(d)
+            if apex:
+                self._active_inspections.add(apex)
+
+        self.storage.mark_scanning(d)
+        settings = self._live_settings()
+        block_threshold = float(
+            settings.get("ml_block_threshold", self.config.ml_block_threshold)
+        )
+        escalate_low = float(
+            settings.get("ml_escalate_low", self.config.ml_escalate_low)
+        )
+        allow_visual = bool(
+            settings.get("enable_visual_escalation", self.config.enable_visual_escalation)
+        )
+
+        try:
+            # ── STAGE 1: HTTP Scrape + ML Text/Numeric Classifier ──
+            target_url, scraped = self._probe_http(d, timeout=self.config.scrape_timeout)
+            reachable = bool(scraped.get("reachable", False))
+            final_url = str(scraped.get("final_url") or target_url)
+            title = str(scraped.get("title") or "")
+            meta_desc = str(scraped.get("meta_description") or "")
+            signals = str(scraped.get("triggered_signals") or "")
+            text_len = int(scraped.get("text_length") or 0)
+
+            ml_res = self._run_ml_prediction(
+                url=final_url if reachable else target_url,
+                title=title,
+                meta_description=meta_desc,
+                triggered_signals=signals,
+                visual_result={},
+            )
+
+            label = str(ml_res.get("label", "unknown")).lower()
+            confidence = float(ml_res.get("confidence", 0.0) or 0.0)
+            probs = ml_res.get("probabilities") or {}
+            features = ml_res.get("features") or {}
+            judol_prob = _extract_judol_prob(probs, label, confidence)
+
+            # Check if final_url redirected onto an already-blocked domain
+            final_host = normalize_domain(urlparse(final_url).netloc)
+            redirect_blocked = bool(final_host and rules.is_blocked(final_host))
+
+            # Unreachable / non-web host safeguard
+            if not reachable and not redirect_blocked and not force_visual:
+                domain_hits = int(features.get("judol_hits_total", 0) or 0)
+                if domain_hits >= 2 and judol_prob >= max(0.92, block_threshold):
+                    return self._finalize_block(
+                        domain=d,
+                        final_host=final_host,
+                        final_url=final_url,
+                        client_ip=client_ip,
+                        stage="STAGE1_LEXICAL",
+                        confidence=judol_prob,
+                        title=title,
+                        features=features,
+                        visual_res={},
+                        notes="Unreachable host with strong gambling domain indicators",
+                    )
+
+                self.storage.save_verdict(
+                    domain=d,
+                    status="NON_WEB",
+                    ml_label="safe",
+                    confidence=1.0 - judol_prob,
+                    risk_score=int(judol_prob * 30),
+                    stage_used="STAGE1_ML",
+                    title=title,
+                    indicators=_summarize_indicators(features, {}),
+                    final_url=final_url,
+                    client_ip=client_ip,
+                    ttl_seconds=self.config.non_web_cache_hours * 3600,
+                    notes="Host did not serve HTTP/HTTPS web content",
+                )
+                return {"domain": d, "status": "NON_WEB", "judol_prob": judol_prob}
+
+            if redirect_blocked:
+                return self._finalize_block(
+                    domain=d,
+                    final_host=final_host,
+                    final_url=final_url,
+                    client_ip=client_ip,
+                    stage="REDIRECT",
+                    confidence=0.97,
+                    title=title,
+                    features=features,
+                    visual_res={},
+                    notes=f"Redirects to blocked gambling domain ({final_host})",
+                )
+
+            # Stage 1 High-Confidence JUDOL
+            if label in ("judol", "malicious") and judol_prob >= block_threshold and not force_visual:
+                return self._finalize_block(
+                    domain=d,
+                    final_host=final_host,
+                    final_url=final_url,
+                    client_ip=client_ip,
+                    stage="STAGE1_ML",
+                    confidence=judol_prob,
+                    title=title,
+                    features=features,
+                    visual_res={},
+                    notes="High-confidence Stage 1 ML gambling detection",
+                )
+
+            # Determine if we should escalate to Stage 2 (Visual Roboflow + OCR)
+            sparse_suspicious = (
+                reachable
+                and text_len < 120
+                and (
+                    bool(features.get("is_suspicious_tld"))
+                    or int(features.get("judol_hits_total", 0) or 0) > 0
+                    or bool(features.get("ad_networks_found"))
+                )
+            )
+            in_gray_zone = (escalate_low <= judol_prob < block_threshold) or sparse_suspicious
+            should_run_visual = (force_visual or (allow_visual and in_gray_zone)) and (
+                self._visual_fn is not None
+            )
+
+            visual_res: Dict[str, Any] = {}
+            stage_used = "STAGE1_ML"
+
+            if should_run_visual:
+                stage_used = "STAGE2_VISUAL"
+                LOGGER.info(
+                    "[Inspector] Escalating %s to Stage 2 Visual/OCR (stage1 prob=%.2f)",
+                    d,
+                    judol_prob,
+                )
+                try:
+                    visual_res = self._visual_fn(url=final_url or target_url) or {}
+                except Exception as exc:
+                    LOGGER.warning("[Inspector] Visual escalation failed for %s: %s", d, exc)
+                    visual_res = {}
+
+                if visual_res:
+                    ml_res = self._run_ml_prediction(
+                        url=final_url if reachable else target_url,
+                        title=title,
+                        meta_description=meta_desc,
+                        triggered_signals=signals,
+                        visual_result=visual_res,
+                    )
+                    label = str(ml_res.get("label", label)).lower()
+                    confidence = float(ml_res.get("confidence", confidence) or confidence)
+                    probs = ml_res.get("probabilities") or probs
+                    features = ml_res.get("features") or features
+                    judol_prob = _extract_judol_prob(probs, label, confidence)
+
+            visual_detected = bool(
+                visual_res.get("visual_judol_flag")
+                or (visual_res.get("roboflow") or {}).get("gambling_detected")
+                or (visual_res.get("ocr") or {}).get("has_judol")
+            )
+
+            if visual_detected or (label in ("judol", "malicious") and judol_prob >= block_threshold):
+                return self._finalize_block(
+                    domain=d,
+                    final_host=final_host,
+                    final_url=final_url,
+                    client_ip=client_ip,
+                    stage=stage_used,
+                    confidence=max(judol_prob, 0.96 if visual_detected else judol_prob),
+                    title=title,
+                    features=features,
+                    visual_res=visual_res,
+                    notes=(
+                        "Detected via Stage 2 Visual/OCR multimodal fusion"
+                        if visual_detected
+                        else "Confirmed gambling site by ML classifier"
+                    ),
+                )
+
+            # Otherwise SAFE
+            risk_score = min(40, max(1, int(judol_prob * 100)))
+            self.storage.save_verdict(
+                domain=d,
+                status="SAFE",
+                ml_label="safe",
+                confidence=max(0.0, 1.0 - judol_prob),
+                risk_score=risk_score,
+                stage_used=stage_used,
+                title=title,
+                indicators=_summarize_indicators(features, visual_res),
+                ocr_keywords=(visual_res.get("ocr") or {}).get("ocr_keywords_found") or [],
+                visual_detected=False,
+                final_url=final_url,
+                client_ip=client_ip,
+                ttl_seconds=self.config.safe_cache_hours * 3600,
+                notes="Verified safe by Jagantara ML",
+            )
+            return {
+                "domain": d,
+                "status": "SAFE",
+                "judol_prob": judol_prob,
+                "stage_used": stage_used,
+            }
+        finally:
+            with self._state_lock:
+                self._active_inspections.discard(d)
+                if apex:
+                    self._active_inspections.discard(apex)
+
+    def _finalize_block(
+        self,
+        domain: str,
+        final_host: str,
+        final_url: str,
+        client_ip: str,
+        stage: str,
+        confidence: float,
+        title: str,
+        features: Dict[str, Any],
+        visual_res: Dict[str, Any],
+        notes: str,
+    ) -> Dict[str, Any]:
+        indicators = _summarize_indicators(features, visual_res)
+        ocr_keywords = (visual_res.get("ocr") or {}).get("ocr_keywords_found") or []
+        visual_detected = bool(
+            visual_res.get("visual_judol_flag")
+            or (visual_res.get("roboflow") or {}).get("gambling_detected")
+            or (visual_res.get("ocr") or {}).get("has_judol")
+        )
+        risk_score = max(80, min(100, int(confidence * 100)))
+        reason_summary = f"[{stage}] {notes}" + (
+            f" ({'; '.join(indicators[:2])})" if indicators else ""
+        )
+
+        # 1. Block the queried domain (with safe apex / shared-hosting scope)
+        blocked_pattern, include_sub = self.storage.block_domain(
+            domain=domain,
+            source="AUTO_ML",
+            reason=reason_summary,
+            confidence=confidence,
+        )
+
+        # 2. Also block redirect destination domain if different and not built-in safe
+        redirect_blocked_pattern = ""
+        if (
+            final_host
+            and final_host != domain
+            and is_valid_public_domain(final_host)
+            and not is_builtin_safe(final_host)
+        ):
+            redirect_blocked_pattern, _ = self.storage.block_domain(
+                domain=final_host,
+                source="AUTO_REDIRECT",
+                reason=f"Redirect destination from blocked domain {domain}",
+                confidence=confidence,
+            )
+
+        self.storage.save_verdict(
+            domain=domain,
+            status="BLOCKED",
+            ml_label="judol",
+            confidence=confidence,
+            risk_score=risk_score,
+            stage_used=stage,
+            title=title,
+            indicators=indicators,
+            ocr_keywords=ocr_keywords,
+            visual_detected=visual_detected,
+            final_url=final_url,
+            client_ip=client_ip,
+            ttl_seconds=0,
+            notes=notes,
+        )
+
+        LOGGER.warning(
+            "[Inspector] AUTO-BLOCKED %s (rule=%s, wildcard=%s, conf=%.2f, stage=%s)",
+            domain,
+            blocked_pattern,
+            include_sub,
+            confidence,
+            stage,
+        )
+
+        if self.on_blocklist_updated:
+            try:
+                self.on_blocklist_updated()
+            except Exception as exc:
+                LOGGER.warning("[Inspector] on_blocklist_updated hook error: %s", exc)
+
+        return {
+            "domain": domain,
+            "status": "BLOCKED",
+            "blocked_pattern": blocked_pattern,
+            "include_subdomains": include_sub,
+            "redirect_blocked_pattern": redirect_blocked_pattern,
+            "confidence": confidence,
+            "risk_score": risk_score,
+            "stage_used": stage,
+            "indicators": indicators,
+        }

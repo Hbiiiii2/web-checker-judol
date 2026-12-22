@@ -1,4 +1,5 @@
 import os
+import json
 import time
 import random
 import re
@@ -55,6 +56,11 @@ from predict import (
     TRUSTED_NEWS_DOMAINS,
     is_ip_host,
 )
+
+from dns_guard.config import load_config as load_dns_guard_config
+from dns_guard.storage import DNSGuardStorage
+from dns_guard.inspector import DomainInspector
+from dns_guard.allowlist import normalize_domain as dns_normalize_domain
 
 load_dotenv()
 
@@ -186,6 +192,29 @@ DOSSIER_OUTPUT_DIR = os.path.join(os.path.dirname(__file__), 'output', 'dossiers
 os.makedirs(DOSSIER_OUTPUT_DIR, exist_ok=True)
 DOSSIER_UPLOAD_DIR = os.path.join(os.path.dirname(__file__), 'static', 'generated', 'dossier')
 os.makedirs(DOSSIER_UPLOAD_DIR, exist_ok=True)
+
+dns_guard_config = load_dns_guard_config()
+dns_guard_storage = DNSGuardStorage(
+    db_path=dns_guard_config.db_path,
+    max_traffic_logs=dns_guard_config.max_traffic_logs,
+)
+_dns_guard_inspector = None
+
+
+def get_dns_guard_inspector() -> DomainInspector:
+    """Lazy-init inspector sharing app's already-loaded ML models for manual dashboard scans."""
+    global _dns_guard_inspector
+    if _dns_guard_inspector is None:
+        inspector = DomainInspector(
+            config=dns_guard_config,
+            storage=dns_guard_storage,
+            load_models_now=False,
+        )
+        inspector._model = ml_model
+        inspector._vectorizer = ml_vectorizer
+        inspector._scaler = ml_scaler
+        _dns_guard_inspector = inspector
+    return _dns_guard_inspector
 
 def clean_text(text: str) -> str:
     return clean_text_general(text, apply_leetspeak=True)
@@ -707,6 +736,21 @@ def build_actionable_insights(url: str, features: dict, label: str, confidence: 
 @app.route('/')
 @app.route('/home')
 def home():
+    # If sinkhole mode redirects a blocked domain's HTTP traffic to this server,
+    # serve the Jagantara AI Block Page automatically.
+    req_host = dns_normalize_domain(request.host or '')
+    if req_host and req_host not in ('localhost', '127.0.0.1'):
+        rules = dns_guard_storage.load_rule_snapshot()
+        blocked = rules.is_blocked(req_host)
+        if blocked:
+            verdict = dns_guard_storage.get_verdict(req_host)
+            return render_template(
+                'blocked_page.html',
+                domain=req_host,
+                rule_pattern=blocked[0],
+                reason=blocked[1],
+                verdict=verdict,
+            ), 403
     return render_template('home.html')
 
 @app.route('/check-website')
@@ -1080,6 +1124,243 @@ def ddns_status():
         last_run=state.get('last_run'),
         iptables_rules=iptables_rules,
     )
+
+
+@app.route('/dns-guard')
+def dns_guard_page():
+    """Live DNS Traffic Monitor (Wireshark-style) & Autonomous Domain Blocker Dashboard."""
+    settings = dns_guard_storage.get_settings({
+        'mode': dns_guard_config.mode,
+        'block_action': dns_guard_config.block_action,
+        'sinkhole_ip': dns_guard_config.sinkhole_ip,
+        'ml_block_threshold': dns_guard_config.ml_block_threshold,
+        'ml_escalate_low': dns_guard_config.ml_escalate_low,
+        'enable_visual_escalation': dns_guard_config.enable_visual_escalation,
+        'strict_lexical_block': dns_guard_config.strict_lexical_block,
+        'block_doh_canary': dns_guard_config.block_doh_canary,
+        'unknown_ttl': dns_guard_config.unknown_ttl,
+    })
+    return render_template(
+        'dns_guard.html',
+        settings=settings,
+        listen_port=dns_guard_config.listen_port,
+        sinkhole_ip=settings.get('sinkhole_ip', dns_guard_config.sinkhole_ip),
+    )
+
+
+@app.route('/blocked')
+def blocked_page():
+    """Halaman informasi blokir (Sinkhole Page) Jagantara DNS Guard."""
+    domain = dns_normalize_domain(request.args.get('domain', '') or request.host or '')
+    rules = dns_guard_storage.load_rule_snapshot()
+    blocked = rules.is_blocked(domain) if domain else None
+    verdict = dns_guard_storage.get_verdict(domain) if domain else None
+    return render_template(
+        'blocked_page.html',
+        domain=domain or 'domain-terblokir',
+        rule_pattern=blocked[0] if blocked else domain,
+        reason=blocked[1] if blocked else 'Terdeteksi sebagai domain judi online oleh Jagantara AI.',
+        verdict=verdict,
+    ), 403
+
+
+@app.route('/api/dns/stats')
+def api_dns_stats():
+    stats = dns_guard_storage.get_stats()
+    settings = dns_guard_storage.get_settings({
+        'mode': dns_guard_config.mode,
+        'block_action': dns_guard_config.block_action,
+        'sinkhole_ip': dns_guard_config.sinkhole_ip,
+        'ml_block_threshold': dns_guard_config.ml_block_threshold,
+        'ml_escalate_low': dns_guard_config.ml_escalate_low,
+        'enable_visual_escalation': dns_guard_config.enable_visual_escalation,
+        'strict_lexical_block': dns_guard_config.strict_lexical_block,
+        'block_doh_canary': dns_guard_config.block_doh_canary,
+        'unknown_ttl': dns_guard_config.unknown_ttl,
+    })
+    return jsonify({'ok': True, 'stats': stats, 'settings': settings}), 200
+
+
+@app.route('/api/dns/traffic')
+def api_dns_traffic():
+    try:
+        limit = int(request.args.get('limit', 120))
+    except ValueError:
+        limit = 120
+    try:
+        since_id = int(request.args.get('since_id', 0))
+    except ValueError:
+        since_id = 0
+
+    items = dns_guard_storage.get_recent_traffic(
+        limit=limit,
+        action=request.args.get('action', '').strip(),
+        search=request.args.get('search', '').strip(),
+        client_ip=request.args.get('client_ip', '').strip(),
+        since_id=since_id,
+    )
+    return jsonify({'ok': True, 'items': items}), 200
+
+
+@app.route('/api/dns/verdicts')
+def api_dns_verdicts():
+    try:
+        limit = int(request.args.get('limit', 120))
+    except ValueError:
+        limit = 120
+    items = dns_guard_storage.get_verdicts(
+        status=request.args.get('status', '').strip(),
+        search=request.args.get('search', '').strip(),
+        limit=limit,
+    )
+    return jsonify({'ok': True, 'items': items}), 200
+
+
+@app.route('/api/dns/rules')
+def api_dns_rules():
+    try:
+        limit = int(request.args.get('limit', 200))
+    except ValueError:
+        limit = 200
+    items = dns_guard_storage.get_rules(
+        rule_type=request.args.get('rule_type', '').strip(),
+        search=request.args.get('search', '').strip(),
+        limit=limit,
+    )
+    return jsonify({'ok': True, 'items': items}), 200
+
+
+@app.route('/api/dns/block', methods=['POST'])
+def api_dns_block():
+    payload = request.get_json(silent=True) or {}
+    domain = dns_normalize_domain(str(payload.get('domain') or ''))
+    if not domain:
+        return jsonify({'ok': False, 'error': 'Domain wajib diisi'}), 400
+    reason = str(payload.get('reason') or 'Manual block dari dashboard').strip()
+    exact_only = bool(payload.get('exact_only', False))
+    pattern, include_sub = dns_guard_storage.block_domain(
+        domain=domain,
+        source='MANUAL',
+        reason=reason,
+        confidence=1.0,
+        exact_only=exact_only,
+    )
+    dns_guard_storage.save_verdict(
+        domain=domain,
+        status='BLOCKED',
+        ml_label='judol',
+        confidence=1.0,
+        risk_score=100,
+        stage_used='MANUAL',
+        indicators=[reason],
+        ttl_seconds=0,
+        notes=reason,
+    )
+    return jsonify({
+        'ok': True,
+        'domain': domain,
+        'pattern': pattern,
+        'include_subdomains': include_sub,
+    }), 200
+
+
+@app.route('/api/dns/unblock', methods=['POST'])
+def api_dns_unblock():
+    payload = request.get_json(silent=True) or {}
+    domain = dns_normalize_domain(str(payload.get('domain') or ''))
+    if not domain:
+        return jsonify({'ok': False, 'error': 'Domain wajib diisi'}), 400
+    add_allow = bool(payload.get('allowlist', False))
+    reason = str(payload.get('reason') or 'Manual unblock dari dashboard').strip()
+    res = dns_guard_storage.unblock_domain(
+        domain=domain,
+        add_to_allowlist=add_allow,
+        reason=reason,
+    )
+    return jsonify(res), 200
+
+
+@app.route('/api/dns/allowlist', methods=['POST'])
+def api_dns_allowlist():
+    payload = request.get_json(silent=True) or {}
+    domain = dns_normalize_domain(str(payload.get('domain') or ''))
+    if not domain:
+        return jsonify({'ok': False, 'error': 'Domain wajib diisi'}), 400
+    reason = str(payload.get('reason') or 'Manual allowlist dari dashboard').strip()
+    include_sub = bool(payload.get('include_subdomains', True))
+    dns_guard_storage.unblock_domain(domain=domain, add_to_allowlist=False, reason=reason)
+    pat = dns_guard_storage.add_rule(
+        pattern=domain,
+        rule_type='ALLOW',
+        include_subdomains=include_sub,
+        source='MANUAL',
+        reason=reason,
+        confidence=1.0,
+    )
+    return jsonify({'ok': True, 'pattern': pat, 'include_subdomains': include_sub}), 200
+
+
+@app.route('/api/dns/rules/<path:pattern>', methods=['DELETE'])
+def api_dns_delete_rule(pattern: str):
+    pat = dns_normalize_domain(pattern)
+    if not pat:
+        return jsonify({'ok': False, 'error': 'Pattern tidak valid'}), 400
+    removed = dns_guard_storage.remove_rule(pat)
+    return jsonify({'ok': True, 'pattern': pat, 'removed': removed}), 200
+
+
+@app.route('/api/dns/settings', methods=['POST'])
+def api_dns_settings():
+    payload = request.get_json(silent=True) or {}
+    updates = {}
+    if 'mode' in payload and str(payload['mode']).lower() in ('autonomous', 'monitor'):
+        updates['mode'] = str(payload['mode']).lower()
+    if 'block_action' in payload and str(payload['block_action']).lower() in ('nxdomain', 'zero_ip', 'sinkhole'):
+        updates['block_action'] = str(payload['block_action']).lower()
+    if 'sinkhole_ip' in payload and str(payload['sinkhole_ip']).strip():
+        updates['sinkhole_ip'] = str(payload['sinkhole_ip']).strip()
+    if 'enable_visual_escalation' in payload:
+        updates['enable_visual_escalation'] = bool(payload['enable_visual_escalation'])
+    if 'strict_lexical_block' in payload:
+        updates['strict_lexical_block'] = bool(payload['strict_lexical_block'])
+    if 'block_doh_canary' in payload:
+        updates['block_doh_canary'] = bool(payload['block_doh_canary'])
+    if 'ml_block_threshold' in payload:
+        try:
+            thr = float(payload['ml_block_threshold'])
+            updates['ml_block_threshold'] = min(0.99, max(0.5, thr))
+        except (TypeError, ValueError):
+            pass
+    if 'unknown_ttl' in payload:
+        try:
+            updates['unknown_ttl'] = max(1, min(300, int(payload['unknown_ttl'])))
+        except (TypeError, ValueError):
+            pass
+
+    if not updates:
+        return jsonify({'ok': False, 'error': 'Tidak ada pengaturan valid untuk diperbarui'}), 400
+
+    saved = dns_guard_storage.update_settings(updates)
+    return jsonify({'ok': True, 'settings': saved}), 200
+
+
+@app.route('/api/dns/scan', methods=['POST'])
+def api_dns_scan():
+    payload = request.get_json(silent=True) or {}
+    domain = dns_normalize_domain(str(payload.get('domain') or ''))
+    if not domain:
+        return jsonify({'ok': False, 'error': 'Domain wajib diisi'}), 400
+    force_visual = bool(payload.get('force_visual', False))
+    try:
+        inspector = get_dns_guard_inspector()
+        result = inspector.inspect_domain(
+            domain=domain,
+            client_ip=request.remote_addr or 'dashboard',
+            force_visual=force_visual,
+        )
+        return jsonify({'ok': True, 'result': result}), 200
+    except Exception as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 500
 
 
 @app.route('/health')

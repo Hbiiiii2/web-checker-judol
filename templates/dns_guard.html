@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jagantara DNS Guard — Live Traffic & Autonomous Domain Blocker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --navy: #0A1F38;
+      --navy-mid: #102A47;
+      --gold: #D89B2B;
+      --bg: #F5F7FA;
+      --card: #FFFFFF;
+      --border: #E5EAF0;
+      --text-pri: #111827;
+      --text-sec: #6B7280;
+      --danger: #DC2626;
+      --success: #059669;
+      --warn: #D97706;
+      --info: #2563EB;
+      --shadow-sm: 0 1px 3px rgba(10,31,56,0.06), 0 1px 2px rgba(10,31,56,0.04);
+    }
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text-pri);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    nav {
+      position: sticky; top: 0; z-index: 60;
+      background: var(--navy);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding: 12px 28px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    }
+    .nav-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .nav-brand { display: flex; align-items: center; gap: 8px; text-decoration: none; color: #fff; font-weight: 700; font-size: 19px; margin-right: 8px; }
+    .nav-brand span { color: var(--gold); }
+    .btn-nav {
+      background: rgba(255,255,255,0.09); color: #fff; border: 1px solid rgba(255,255,255,0.14);
+      text-decoration: none; padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; font-family: inherit; transition: background 0.15s;
+    }
+    .btn-nav:hover { background: rgba(255,255,255,0.18); }
+    .btn-nav.active { background: rgba(216,155,43,0.22); border-color: rgba(216,155,43,0.5); color: #FDE68A; }
+
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    }
+    .status-pill.online { background: rgba(16,185,129,0.18); color: #A7F3D0; border: 1px solid rgba(16,185,129,0.4); }
+    .status-pill.offline { background: rgba(245,158,11,0.18); color: #FDE68A; border: 1px solid rgba(245,158,11,0.4); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .dot.pulse { animation: pulse 1.8s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    main { max-width: 1320px; width: 100%; margin: 0 auto; padding: 22px 20px 64px; flex: 1; }
+    .header-bar {
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
+    }
+    .header-bar h1 { font-size: 24px; color: var(--navy); letter-spacing: -0.4px; margin-bottom: 4px; }
+    .header-bar p { color: var(--text-sec); font-size: 13.5px; }
+    .header-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px; margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 13px;
+      padding: 16px 18px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--text-sec); text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-val { font-size: 26px; font-weight: 700; color: var(--navy); margin-top: 6px; letter-spacing: -0.5px; }
+    .kpi-sub { font-size: 12px; color: var(--text-sec); margin-top: 3px; }
+    .kpi.danger .kpi-val { color: var(--danger); }
+    .kpi.ok .kpi-val { color: var(--success); }
+
+    .tabs {
+      display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px;
+      border-bottom: 1px solid var(--border); padding-bottom: 8px;
+    }
+    .tab-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-sec);
+      padding: 8px 15px; border-radius: 9px; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; font-family: inherit;
+    }
+    .tab-btn:hover { background: #EEF2F7; color: var(--navy); }
+    .tab-btn.active { background: var(--navy); color: #fff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .card-title { font-size: 15.5px; font-weight: 700; color: var(--navy); }
+
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input[type="text"], input[type="number"], select {
+      border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px;
+      font-size: 13px; font-family: inherit; background: #fff; color: var(--text-pri);
+    }
+    input[type="text"]:focus, select:focus { outline: 2px solid rgba(10,31,56,0.18); border-color: var(--navy); }
+
+    .btn {
+      border: 1px solid var(--border); background: #fff; color: var(--navy);
+      padding: 7px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; font-family: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { background: #F1F5F9; }
+    .btn-primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .btn-primary:hover { background: var(--navy-mid); }
+    .btn-danger { background: #FEF2F2; color: #991B1B; border-color: #FECACA; }
+    .btn-danger:hover { background: #FEE2E2; }
+    .btn-success { background: #ECFDF5; color: #065F46; border-color: #A7F3D0; }
+    .btn-success:hover { background: #D1FAE5; }
+    .btn-sm { padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { border-bottom: 1px solid #EEF2F7; padding: 8px 10px; text-align: left; vertical-align: middle; }
+    th { background: #F8FAFC; font-weight: 600; color: var(--navy); font-size: 12px; white-space: nowrap; }
+    tbody tr:hover { background: #F8FAFC; }
+    .mono { font-family: 'DM Mono', monospace; font-size: 12px; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .b-BLOCKED { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }
+    .b-MONITOR_WOULD_BLOCK { background: #FFF7ED; color: #9A3412; border: 1px solid #FED7AA; }
+    .b-QUEUED, .b-PENDING, .b-SCANNING { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+    .b-CACHED_SAFE, .b-SAFE, .b-ALLOWLISTED, .b-WHITELISTED, .b-ALLOWED { background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
+    .b-NON_WEB, .b-DOH_CANARY { background: #F3F4F6; color: #4B5563; border: 1px solid #E5E7EB; }
+    .b-ALLOW { background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
+    .b-BLOCK { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+    .setting-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 11px 0; border-bottom: 1px solid #EEF2F7;
+    }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-desc { font-size: 12px; color: var(--text-sec); margin-top: 2px; }
+    .code-box {
+      background: #0F172A; color: #E2E8F0; border-radius: 10px; padding: 14px;
+      font-family: 'DM Mono', monospace; font-size: 12px; line-height: 1.6; overflow-x: auto;
+      margin-top: 10px;
+    }
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; z-index: 90;
+      background: var(--navy); color: #fff; padding: 11px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 500; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      display: none;
+    }
+    .empty { color: var(--text-sec); font-style: italic; padding: 18px; text-align: center; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-left">
+      <a href="/" class="nav-brand">Jagantara<span>.AI</span></a>
+      <a href="/" class="btn-nav">Web Checker</a>
+      <a href="/dns-guard" class="btn-nav active">DNS Guard</a>
+      <a href="/dossier" class="btn-nav">Dossier 303</a>
+      <a href="/ddns/status" class="btn-nav">Legacy DDNS</a>
+    </div>
+    <div id="dns-status-pill" class="status-pill offline">
+      <span class="dot"></span>
+      <span>Memeriksa DNS Service...</span>
+    </div>
+  </nav>
+
+  <main>
+    <div class="header-bar">
+      <div>
+        <h1>Jagantara Autonomous DNS Guard</h1>
+        <p>Pemantauan trafik DNS jaringan lokal (ala Wireshark) dengan deteksi ML 2-tahap dan pemblokiran domain otomatis.</p>
+      </div>
+      <div class="header-controls">
+        <select id="quick-mode" title="Mode Operasi DNS Guard">
+          <option value="autonomous" {% if settings.mode == 'autonomous' %}selected{% endif %}>Mode: Autonomous Auto-Block</option>
+          <option value="monitor" {% if settings.mode == 'monitor' %}selected{% endif %}>Mode: Monitor-Only (Dry-Run)</option>
+        </select>
+        <select id="quick-action" title="Tipe Respons Blokir DNS">
+          <option value="nxdomain" {% if settings.block_action == 'nxdomain' %}selected{% endif %}>Blokir: NXDOMAIN</option>
+          <option value="zero_ip" {% if settings.block_action == 'zero_ip' %}selected{% endif %}>Blokir: 0.0.0.0</option>
+          <option value="sinkhole" {% if settings.block_action == 'sinkhole' %}selected{% endif %}>Blokir: Sinkhole Page</option>
+        </select>
+        <button id="btn-live-toggle" class="btn btn-success" onclick="toggleLive()">Live: ON (2s)</button>
+        <button class="btn" onclick="refreshAll()">Refresh</button>
+      </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">DNS Queries (24 Jam)</div>
+        <div class="kpi-val" id="kpi-q24">0</div>
+        <div class="kpi-sub">Total tercatat: <span id="kpi-qtotal">0</span></div>
+      </div>
+      <div class="kpi danger">
+        <div class="kpi-label">Queries Diblokir (24 Jam)</div>
+        <div class="kpi-val" id="kpi-b24">0</div>
+        <div class="kpi-sub">Total diblokir: <span id="kpi-btotal">0</span></div>
+      </div>
+      <div class="kpi danger">
+        <div class="kpi-label">Aturan Blokir Domain Aktif</div>
+        <div class="kpi-val" id="kpi-rules-block">0</div>
+        <div class="kpi-sub">Allowlist manual: <span id="kpi-rules-allow">0</span></div>
+      </div>
+      <div class="kpi ok">
+        <div class="kpi-label">Klien LAN & Antrean ML</div>
+        <div class="kpi-val" id="kpi-clients">0</div>
+        <div class="kpi-sub">Sedang di-scan ML: <span id="kpi-scanning">0</span></div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('traffic', this)">Live DNS Traffic (Wireshark)</button>
+      <button class="tab-btn" onclick="switchTab('rules', this)">Blocked & Allowlist Rules</button>
+      <button class="tab-btn" onclick="switchTab('verdicts', this)">Hasil Inspeksi ML</button>
+      <button class="tab-btn" onclick="switchTab('setup', this)">Pengaturan & Setup LAN</button>
+    </div>
+
+    <!-- TAB 1: LIVE TRAFFIC -->
+    <section id="tab-traffic" class="tab-panel active">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Live Passive DNS Capture</div>
+          <div class="toolbar">
+            <input type="text" id="filter-search" placeholder="Filter domain / IP klien..." oninput="debouncedLoadTraffic()" />
+            <select id="filter-action" onchange="loadTraffic()">
+              <option value="">Semua Action</option>
+              <option value="BLOCKED">BLOCKED</option>
+              <option value="MONITOR_WOULD_BLOCK">MONITOR_WOULD_BLOCK</option>
+              <option value="QUEUED">QUEUED (ML Scan)</option>
+              <option value="CACHED_SAFE">CACHED_SAFE</option>
+              <option value="ALLOWLISTED">ALLOWLISTED</option>
+              <option value="ALLOWED">ALLOWED</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Client IP</th>
+                <th>Domain</th>
+                <th>Type</th>
+                <th>Action</th>
+                <th>RCode</th>
+                <th>Latency</th>
+                <th>Keterangan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="traffic-tbody">
+              <tr><td colspan="9" class="empty">Memuat trafik DNS...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: RULES -->
+    <section id="tab-rules" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Tambah Aturan Manual (Block / Allowlist)</div>
+        </div>
+        <div class="toolbar">
+          <input type="text" id="manual-domain" placeholder="contoh: slotgacor88.xyz" style="min-width:260px;" />
+          <input type="text" id="manual-reason" placeholder="Alasan (opsional)" style="min-width:220px;" />
+          <button class="btn btn-danger" onclick="manualBlock()">+ Blokir Domain</button>
+          <button class="btn btn-success" onclick="manualAllow()">+ Tambah Allowlist</button>
+          <button class="btn btn-primary" onclick="manualScan()">Scan ML Sekarang</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Daftar Domain Terblokir & Allowlist</div>
+          <div class="toolbar">
+            <input type="text" id="rules-search" placeholder="Cari pattern domain..." oninput="loadRules()" />
+            <select id="rules-type" onchange="loadRules()">
+              <option value="">Semua Tipe</option>
+              <option value="BLOCK">BLOCK</option>
+              <option value="ALLOW">ALLOW</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Pattern Domain</th>
+                <th>Tipe</th>
+                <th>Cakupan</th>
+                <th>Sumber</th>
+                <th>Confidence</th>
+                <th>Hits</th>
+                <th>Alasan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="rules-tbody">
+              <tr><td colspan="8" class="empty">Memuat aturan domain...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ML VERDICTS -->
+    <section id="tab-verdicts" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Riwayat Klasifikasi ML & Multimodal</div>
+          <div class="toolbar">
+            <input type="text" id="verdicts-search" placeholder="Cari domain / judul..." oninput="loadVerdicts()" />
+            <select id="verdicts-status" onchange="loadVerdicts()">
+              <option value="">Semua Status</option>
+              <option value="BLOCKED">BLOCKED</option>
+              <option value="SCANNING">SCANNING</option>
+              <option value="PENDING">PENDING</option>
+              <option value="SAFE">SAFE</option>
+              <option value="NON_WEB">NON_WEB</option>
+              <option value="WHITELISTED">WHITELISTED</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Domain</th>
+                <th>Status</th>
+                <th>Stage</th>
+                <th>Confidence</th>
+                <th>Judul / Indikator</th>
+                <th>Klien Pertama</th>
+                <th>Hits</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="verdicts-tbody">
+              <tr><td colspan="8" class="empty">Memuat hasil inspeksi...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SETTINGS & SETUP -->
+    <section id="tab-setup" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Pengaturan Engine DNS Guard (Live Sync)</div></div>
+          <div class="setting-row">
+            <div>
+              <strong>Sinkhole IP (untuk mode Sinkhole Page)</strong>
+              <div class="setting-desc">IP server Jagantara di LAN agar HTTP domain terblokir menampilkan halaman peringatan.</div>
+            </div>
+            <input type="text" id="set-sinkhole-ip" value="{{ settings.sinkhole_ip }}" style="width:155px;" />
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Threshold Auto-Block ML (0.50 - 0.99)</strong>
+              <div class="setting-desc">Probabilitas minimum kelas judol di Stage 1 agar otomatis diblokir.</div>
+            </div>
+            <input type="number" id="set-threshold" step="0.01" min="0.50" max="0.99" value="{{ settings.ml_block_threshold }}" style="width:95px;" />
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Dynamic Short TTL Domain Baru (detik)</strong>
+              <div class="setting-desc">TTL respons pertama saat domain sedang di-scan ML agar blokir berlaku cepat.</div>
+            </div>
+            <input type="number" id="set-unknown-ttl" min="1" max="300" value="{{ settings.unknown_ttl }}" style="width:95px;" />
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Eskalasi Stage 2 (Playwright + Roboflow + OCR)</strong>
+              <div class="setting-desc">Aktif otomatis hanya untuk domain zona abu-abu / ambigu.</div>
+            </div>
+            <input type="checkbox" id="set-visual" {% if settings.enable_visual_escalation %}checked{% endif %} />
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Strict Lexical Pre-Block</strong>
+              <div class="setting-desc">Langsung blokir domain judol ekstrem & ad-network sejak query pertama (&lt;2ms).</div>
+            </div>
+            <input type="checkbox" id="set-strict" {% if settings.strict_lexical_block %}checked{% endif %} />
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Blokir Canary DoH Browser</strong>
+              <div class="setting-desc">Balas NXDOMAIN ke <code>use-application-dns.net</code> agar Firefox memakai DNS lokal.</div>
+            </div>
+            <input type="checkbox" id="set-canary" {% if settings.block_doh_canary %}checked{% endif %} />
+          </div>
+          <div style="margin-top:14px;">
+            <button class="btn btn-primary" onclick="saveSettings()">Simpan Pengaturan</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Panduan Menjalankan & Mengarahkan DNS Klien</div></div>
+          <p style="font-size:13px;color:var(--text-sec);line-height:1.55;">
+            Jalankan layanan DNS Guard di server lokal (Ubuntu <code>{{ sinkhole_ip }}</code>) atau di lokal dev untuk pengujian:
+          </p>
+          <div class="code-box"># 1. Uji di Windows / Lokal (tanpa root, port 5353):
+python -m dns_guard.service --port 5353
+
+# 2. Produksi di Server Ubuntu LAN ({{ sinkhole_ip }}:53):
+sudo .venv/bin/python -m dns_guard.service --host 0.0.0.0 --port 53
+
+# 3. Uji query DNS dari laptop/PC di jaringan yang sama:
+nslookup slotgacor88.xyz {{ sinkhole_ip }}</div>
+          <p style="font-size:12.5px;color:var(--text-sec);line-height:1.55;margin-top:12px;">
+            <strong>Agar seluruh perangkat di WiFi/LAN otomatis terlindungi:</strong><br/>
+            Atur <strong>Primary DNS</strong> pada DHCP Server Router WiFi / MikroTik ke <code>{{ sinkhole_ip }}</code> (dan kosongkan Secondary DNS atau arahkan ke server Jagantara agar klien tidak bypass ke DNS publik).
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let liveEnabled = true;
+    let pollTimer = null;
+    let searchTimer = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function fmtTime(ts) {
+      if (!ts) return '-';
+      const d = new Date(ts * 1000);
+      return d.toLocaleTimeString('id-ID', { hour12: false });
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.style.display = 'none'; }, 3200);
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      if (btn) btn.classList.add('active');
+      if (id === 'traffic') loadTraffic();
+      if (id === 'rules') loadRules();
+      if (id === 'verdicts') loadVerdicts();
+    }
+
+    function toggleLive() {
+      liveEnabled = !liveEnabled;
+      const btn = document.getElementById('btn-live-toggle');
+      if (liveEnabled) {
+        btn.textContent = 'Live: ON (2s)';
+        btn.className = 'btn btn-success';
+        startPolling();
+      } else {
+        btn.textContent = 'Live: PAUSED';
+        btn.className = 'btn';
+        clearInterval(pollTimer);
+      }
+    }
+
+    function debouncedLoadTraffic() {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadTraffic, 250);
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/dns/stats');
+        const data = await res.json();
+        if (!data.ok) return;
+        const s = data.stats;
+        document.getElementById('kpi-q24').textContent = s.queries_24h ?? 0;
+        document.getElementById('kpi-qtotal').textContent = s.total_queries ?? 0;
+        document.getElementById('kpi-b24').textContent = s.blocked_queries_24h ?? 0;
+        document.getElementById('kpi-btotal').textContent = s.blocked_queries ?? 0;
+        document.getElementById('kpi-rules-block').textContent = s.active_block_rules ?? 0;
+        document.getElementById('kpi-rules-allow').textContent = s.active_allow_rules ?? 0;
+        document.getElementById('kpi-clients').textContent = s.unique_clients_24h ?? 0;
+        document.getElementById('kpi-scanning').textContent = s.scanning_count ?? 0;
+
+        const pill = document.getElementById('dns-status-pill');
+        if (s.dns_online) {
+          const hb = s.dns_heartbeat || {};
+          pill.className = 'status-pill online';
+          pill.innerHTML = `<span class="dot pulse"></span><span>DNS Server Online (${esc(hb.listen_host || '0.0.0.0')}:${esc(hb.listen_port || 53)})</span>`;
+        } else {
+          pill.className = 'status-pill offline';
+          pill.innerHTML = `<span class="dot"></span><span>DNS Server Offline — jalankan dns_guard.service</span>`;
+        }
+      } catch (e) {}
+    }
+
+    async function loadTraffic() {
+      const search = document.getElementById('filter-search').value.trim();
+      const action = document.getElementById('filter-action').value;
+      const qs = new URLSearchParams({ limit: '100', search, action });
+      try {
+        const res = await fetch('/api/dns/traffic?' + qs.toString());
+        const data = await res.json();
+        const tbody = document.getElementById('traffic-tbody');
+        if (!data.ok || !data.items.length) {
+          tbody.innerHTML = '<tr><td colspan="9" class="empty">Belum ada trafik DNS yang tercatat.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = data.items.map(row => {
+          const dom = esc(row.domain);
+          const isBlocked = row.action === 'BLOCKED' || row.action === 'MONITOR_WOULD_BLOCK';
+          const actionBtn = isBlocked
+            ? `<button class="btn btn-success btn-sm" onclick="quickUnblock('${dom}', true)">Whitelist</button>`
+            : `<button class="btn btn-danger btn-sm" onclick="quickBlock('${dom}')">Blokir</button>`;
+          return `
+            <tr>
+              <td class="mono">${fmtTime(row.timestamp)}</td>
+              <td class="mono">${esc(row.client_ip)}</td>
+              <td class="mono"><strong>${dom}</strong></td>
+              <td class="mono">${esc(row.qtype)}</td>
+              <td><span class="badge b-${esc(row.action)}">${esc(row.action)}</span></td>
+              <td class="mono">${esc(row.rcode)}</td>
+              <td class="mono">${Number(row.latency_ms || 0).toFixed(1)} ms</td>
+              <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(row.reason)}">${esc(row.reason)}</td>
+              <td style="white-space:nowrap;">${actionBtn}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (e) {}
+    }
+
+    async function loadRules() {
+      const search = document.getElementById('rules-search').value.trim();
+      const rule_type = document.getElementById('rules-type').value;
+      const qs = new URLSearchParams({ limit: '200', search, rule_type });
+      try {
+        const res = await fetch('/api/dns/rules?' + qs.toString());
+        const data = await res.json();
+        const tbody = document.getElementById('rules-tbody');
+        if (!data.ok || !data.items.length) {
+          tbody.innerHTML = '<tr><td colspan="8" class="empty">Belum ada aturan blocklist / allowlist.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = data.items.map(r => {
+          const pat = esc(r.pattern);
+          const scope = r.include_subdomains ? `*.${pat}` : 'Exact host';
+          const isBlock = r.rule_type === 'BLOCK';
+          return `
+            <tr>
+              <td class="mono"><strong>${pat}</strong></td>
+              <td><span class="badge b-${esc(r.rule_type)}">${esc(r.rule_type)}</span></td>
+              <td class="mono">${scope}</td>
+              <td class="mono">${esc(r.source)}</td>
+              <td class="mono">${(Number(r.confidence || 0) * 100).toFixed(0)}%</td>
+              <td class="mono">${r.hit_count ?? 0}</td>
+              <td style="max-width:280px;">${esc(r.reason)}</td>
+              <td style="white-space:nowrap;">
+                ${isBlock
+                  ? `<button class="btn btn-success btn-sm" onclick="quickUnblock('${pat}', false)">Unblock</button>
+                     <a class="btn btn-sm" href="/dossier?url=https://${pat}">Dossier</a>`
+                  : `<button class="btn btn-danger btn-sm" onclick="deleteRule('${pat}')">Hapus</button>`}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      } catch (e) {}
+    }
+
+    async function loadVerdicts() {
+      const search = document.getElementById('verdicts-search').value.trim();
+      const status = document.getElementById('verdicts-status').value;
+      const qs = new URLSearchParams({ limit: '120', search, status });
+      try {
+        const res = await fetch('/api/dns/verdicts?' + qs.toString());
+        const data = await res.json();
+        const tbody = document.getElementById('verdicts-tbody');
+        if (!data.ok || !data.items.length) {
+          tbody.innerHTML = '<tr><td colspan="8" class="empty">Belum ada riwayat inspeksi ML.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = data.items.map(v => {
+          const dom = esc(v.domain);
+          const inds = (v.indicators || []).slice(0, 3).join(' · ');
+          const summary = [v.title, inds].filter(Boolean).join(' — ') || v.notes || '-';
+          return `
+            <tr>
+              <td class="mono"><strong>${dom}</strong></td>
+              <td><span class="badge b-${esc(v.status)}">${esc(v.status)}</span></td>
+              <td class="mono">${esc(v.stage_used || '-')}</td>
+              <td class="mono">${(Number(v.confidence || 0) * 100).toFixed(1)}%</td>
+              <td style="max-width:310px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(summary)}">${esc(summary)}</td>
+              <td class="mono">${esc(v.first_client_ip || '-')}</td>
+              <td class="mono">${v.hit_count ?? 1}</td>
+              <td style="white-space:nowrap;">
+                <button class="btn btn-sm" onclick="scanDomain('${dom}', false)">Re-Scan</button>
+                ${v.status === 'BLOCKED'
+                  ? `<button class="btn btn-success btn-sm" onclick="quickUnblock('${dom}', true)">Whitelist</button>`
+                  : `<button class="btn btn-danger btn-sm" onclick="quickBlock('${dom}')">Blokir</button>`}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      } catch (e) {}
+    }
+
+    async function quickBlock(domain) {
+      const res = await fetch('/api/dns/block', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ domain })
+      });
+      const data = await res.json();
+      showToast(data.ok ? `Domain ${data.pattern} berhasil diblokir.` : (data.error || 'Gagal'));
+      refreshAll();
+    }
+
+    async function quickUnblock(domain, allowlist) {
+      const res = await fetch('/api/dns/unblock', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ domain, allowlist })
+      });
+      const data = await res.json();
+      showToast(data.ok ? (allowlist ? `${domain} di-unblock & masuk Allowlist.` : `${domain} berhasil di-unblock.`) : 'Gagal');
+      refreshAll();
+    }
+
+    async function deleteRule(pattern) {
+      await fetch('/api/dns/rules/' + encodeURIComponent(pattern), { method: 'DELETE' });
+      showToast(`Aturan ${pattern} dihapus.`);
+      refreshAll();
+    }
+
+    async function manualBlock() {
+      const domain = document.getElementById('manual-domain').value.trim();
+      const reason = document.getElementById('manual-reason').value.trim();
+      if (!domain) return showToast('Masukkan domain terlebih dahulu.');
+      const res = await fetch('/api/dns/block', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ domain, reason })
+      });
+      const data = await res.json();
+      showToast(data.ok ? `Blokir aktif untuk ${data.pattern}` : (data.error || 'Gagal'));
+      document.getElementById('manual-domain').value = '';
+      refreshAll();
+    }
+
+    async function manualAllow() {
+      const domain = document.getElementById('manual-domain').value.trim();
+      const reason = document.getElementById('manual-reason').value.trim();
+      if (!domain) return showToast('Masukkan domain terlebih dahulu.');
+      const res = await fetch('/api/dns/allowlist', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ domain, reason })
+      });
+      const data = await res.json();
+      showToast(data.ok ? `${data.pattern} ditambahkan ke Allowlist.` : (data.error || 'Gagal'));
+      document.getElementById('manual-domain').value = '';
+      refreshAll();
+    }
+
+    async function manualScan() {
+      const domain = document.getElementById('manual-domain').value.trim();
+      if (!domain) return showToast('Masukkan domain yang akan di-scan.');
+      await scanDomain(domain, false);
+    }
+
+    async function scanDomain(domain, forceVisual) {
+      showToast(`Memindai ${domain} dengan ML Jagantara...`);
+      const res = await fetch('/api/dns/scan', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ domain, force_visual: forceVisual })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        showToast(`Hasil scan ${domain}: ${data.result.status}`);
+      } else {
+        showToast(`Scan gagal: ${data.error || 'error'}`);
+      }
+      refreshAll();
+    }
+
+    async function pushQuickSettings() {
+      const mode = document.getElementById('quick-mode').value;
+      const block_action = document.getElementById('quick-action').value;
+      const res = await fetch('/api/dns/settings', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ mode, block_action })
+      });
+      const data = await res.json();
+      if (data.ok) showToast(`Mode=${mode.toUpperCase()} | Action=${block_action.toUpperCase()} diterapkan.`);
+    }
+
+    async function saveSettings() {
+      const payload = {
+        mode: document.getElementById('quick-mode').value,
+        block_action: document.getElementById('quick-action').value,
+        sinkhole_ip: document.getElementById('set-sinkhole-ip').value.trim(),
+        ml_block_threshold: parseFloat(document.getElementById('set-threshold').value),
+        unknown_ttl: parseInt(document.getElementById('set-unknown-ttl').value, 10),
+        enable_visual_escalation: document.getElementById('set-visual').checked,
+        strict_lexical_block: document.getElementById('set-strict').checked,
+        block_doh_canary: document.getElementById('set-canary').checked,
+      };
+      const res = await fetch('/api/dns/settings', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      showToast(data.ok ? 'Pengaturan disimpan & tersinkron ke DNS Server.' : (data.error || 'Gagal menyimpan'));
+    }
+
+    document.getElementById('quick-mode').addEventListener('change', pushQuickSettings);
+    document.getElementById('quick-action').addEventListener('change', pushQuickSettings);
+
+    function refreshAll() {
+      loadStats();
+      const active = document.querySelector('.tab-panel.active');
+      if (!active) return;
+      if (active.id === 'tab-traffic') loadTraffic();
+      else if (active.id === 'tab-rules') loadRules();
+      else if (active.id === 'tab-verdicts') loadVerdicts();
+    }
+
+    function startPolling() {
+      clearInterval(pollTimer);
+      pollTimer = setInterval(() => {
+        if (liveEnabled) refreshAll();
+      }, 2000);
+    }
+
+    refreshAll();
+    startPolling();
+  </script>
+</body>
+</html>

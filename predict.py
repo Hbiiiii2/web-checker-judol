@@ -158,9 +158,17 @@ def calculate_entropy(text: str) -> float:
     return -sum(p * math.log2(p) for p in prob if p > 0)
 
 
-def auto_scrape(url: str, timeout: int = 6) -> dict:
+def auto_scrape(url: str, timeout: int = 6, verbose: bool = True) -> dict:
     """Otomatis mengambil Title, Meta Description, Ad Networks, dan Keywords dari URL."""
-    result = {"title": "", "meta_description": "", "triggered_signals": ""}
+    result = {
+        "title": "",
+        "meta_description": "",
+        "triggered_signals": "",
+        "final_url": url,
+        "reachable": False,
+        "status_code": 0,
+        "text_length": 0,
+    }
     signals = []
 
     parsed = urlparse(url)
@@ -168,9 +176,13 @@ def auto_scrape(url: str, timeout: int = 6) -> dict:
         signals.append("raw_ip_host_shadow_site")
 
     try:
-        print(f"  [SCRAPE] Menghubungi web: {url} ...", flush=True)
+        if verbose:
+            print(f"  [SCRAPE] Menghubungi web: {url} ...", flush=True)
         resp = requests.get(url, headers=SCRAPER_HEADERS, timeout=timeout, allow_redirects=True)
+        result["status_code"] = resp.status_code
+        result["final_url"] = resp.url or url
         resp.raise_for_status()
+        result["reachable"] = True
         soup = BeautifulSoup(resp.text, "html.parser")
 
         title_tag = soup.find("title")
@@ -204,6 +216,7 @@ def auto_scrape(url: str, timeout: int = 6) -> dict:
 
         # 2. Deteksi Platform Streaming Bajakan Carrier Judol
         page_text = soup.get_text().lower()
+        result["text_length"] = len(page_text.strip())
         detected_piracy = [p for p in PIRACY_JUDOL_AFFILIATES if p in page_text or p in url.lower()]
         if detected_piracy:
             signals.append(f"pirated_streaming_judol_carrier: {' '.join(set(detected_piracy))}")
@@ -241,9 +254,11 @@ def auto_scrape(url: str, timeout: int = 6) -> dict:
             signals.append(f"banner_link_matches: {' '.join(detected_link_kws)}")
 
     except requests.exceptions.Timeout:
-        print("  [SCRAPE] Timeout (server lambat/tidak merespon). Menggunakan analisa struktural URL.")
+        if verbose:
+            print("  [SCRAPE] Timeout (server lambat/tidak merespon). Menggunakan analisa struktural URL.")
     except Exception as e:
-        print(f"  [SCRAPE] Web tidak dapat diakses langsung ({type(e).__name__}). Menggunakan analisa URL.")
+        if verbose:
+            print(f"  [SCRAPE] Web tidak dapat diakses langsung ({type(e).__name__}). Menggunakan analisa URL.")
 
     result["triggered_signals"] = " ".join(signals).strip()
     return result
@@ -386,7 +401,10 @@ def predict_single(
     scaler = None,
     auto_fetch: bool = True,
     auto_open: bool = True,
-    visual_result: dict = None
+    visual_result: dict = None,
+    enable_visual: bool = True,
+    verbose: bool = True,
+    scrape_timeout: int = 6,
 ) -> dict:
     """Prediksi satu URL atau gambar banner dan tampilkan hasilnya secara terstruktur."""
     if model is None or vectorizer is None or scaler is None:
@@ -401,16 +419,18 @@ def predict_single(
     ocr_text = ""
     roboflow_info = {}
 
-    if visual_detector and visual_result is None:
+    if enable_visual and visual_detector and visual_result is None:
         if is_image_file:
-            print(f"\n  [VISUAL] Memeriksa file gambar/banner: {url} ...", flush=True)
+            if verbose:
+                print(f"\n  [VISUAL] Memeriksa file gambar/banner: {url} ...", flush=True)
             vis_res = visual_detector.analyze_target_visual_and_ocr(image_path=url)
             title = title or f"Banner File: {os.path.basename(url)}"
             meta_description = meta_description or "Uji visual gambar banner menggunakan Roboflow dan OCR."
         else:
             if not url.startswith("http://") and not url.startswith("https://"):
                 url = "https://" + url
-            print(f"\n  [VISUAL] Menangkap screenshot & menjalankan Roboflow Workflow: {url} ...", flush=True)
+            if verbose:
+                print(f"\n  [VISUAL] Menangkap screenshot & menjalankan Roboflow Workflow: {url} ...", flush=True)
             vis_res = visual_detector.analyze_target_visual_and_ocr(url=url)
 
     if vis_res:
@@ -420,8 +440,9 @@ def predict_single(
             triggered_signals = f"{triggered_signals} banner_ocr: {ocr_text}".strip()
 
     # Auto fetch jika metadata kosong dan target berupa URL web
+    scraped = None
     if not is_image_file and auto_fetch and not title and not meta_description:
-        scraped = auto_scrape(url)
+        scraped = auto_scrape(url, timeout=scrape_timeout, verbose=verbose)
         title = scraped["title"]
         meta_description = scraped["meta_description"]
         triggered_signals = f"{triggered_signals} {scraped['triggered_signals']}".strip()
@@ -455,87 +476,90 @@ def predict_single(
         }
 
     # Cetak hasil ke layar
-    print("\n" + "=" * 60)
-    print("                HASIL ANALISIS MODEL ML                ")
-    print("=" * 60)
-    print(f" URL Target   : {url}")
-    print(f" Page Title   : {title[:70] if title else '(Tidak terdeteksi / kosong)'}")
-    print(f" Meta Desc    : {meta_description[:70] if meta_description else '(Tidak terdeteksi / kosong)'}")
-    print("-" * 60)
+    if verbose:
+        print("\n" + "=" * 60)
+        print("                HASIL ANALISIS MODEL ML                ")
+        print("=" * 60)
+        print(f" URL Target   : {url}")
+        print(f" Page Title   : {title[:70] if title else '(Tidak terdeteksi / kosong)'}")
+        print(f" Meta Desc    : {meta_description[:70] if meta_description else '(Tidak terdeteksi / kosong)'}")
+        print("-" * 60)
 
-    # Status visual
-    if pred_label == "judol":
-        status_tag = "[ ! ] JUDI ONLINE / MALICIOUS"
-    else:
-        status_tag = "[ V ] SAFE / AMAN"
-
-    print(f" PREDIKSI     : {status_tag}")
-    print(f" CONFIDENCE   : {confidence * 100:.2f}%\n")
-
-    print(" Probabilitas Tiap Kelas:")
-    for cls in class_labels:
-        p = prob_dict.get(cls, 0.0)
-        bar = "#" * int(p * 25)
-        print(f"   - {cls.upper():<7} : {p * 100:6.2f}%  [{bar:<25}]")
-
-    # Bagian Roboflow & OCR Banner
-    print("-" * 60)
-    print(" Deteksi Visual Roboflow & Ekstraksi OCR Banner:")
-    if not visual_detector:
-        print(f"   * Status Modul Visual : NONAKTIF [ ! ] (Import error: {_visual_import_error or 'modul tidak ditemukan'})")
-        print("   * Petunjuk            : Jalankan menggunakan virtual environment (.venv) yang memiliki inference-sdk & playwright.")
-    elif vis_res:
-        rf = vis_res.get("roboflow", {})
-        ocr = vis_res.get("ocr", {})
-        scr = vis_res.get("screenshot", {})
-        rf_enabled = rf.get("enabled", False)
-        rf_error = rf.get("error", "")
-
-        if scr and not scr.get("ok") and scr.get("error"):
-            print(f"   * Status Screenshot   : GAGAL [ ! ] ({scr.get('error')})")
-            print("   * Status Roboflow     : DILEWATI (Roboflow butuh gambar screenshot yang berhasil diambil)")
-        elif not rf_enabled:
-            print(f"   * Status Roboflow     : NONAKTIF / ERROR [ ! ] ({rf_error or 'kredensial API tidak valid'})")
+        # Status visual
+        if pred_label == "judol":
+            status_tag = "[ ! ] JUDI ONLINE / MALICIOUS"
         else:
-            ad_count = rf.get("ad_count", 0)
-            if rf.get("gambling_detected") or ad_count > 0:
-                print(f"   * Status Roboflow     : AKTIF & TERDETEKSI [ ! ] ({ad_count} banner promosi judi online)")
+            status_tag = "[ V ] SAFE / AMAN"
+
+        print(f" PREDIKSI     : {status_tag}")
+        print(f" CONFIDENCE   : {confidence * 100:.2f}%\n")
+
+        print(" Probabilitas Tiap Kelas:")
+        for cls in class_labels:
+            p = prob_dict.get(cls, 0.0)
+            bar = "#" * int(p * 25)
+            print(f"   - {cls.upper():<7} : {p * 100:6.2f}%  [{bar:<25}]")
+
+        # Bagian Roboflow & OCR Banner
+        print("-" * 60)
+        print(" Deteksi Visual Roboflow & Ekstraksi OCR Banner:")
+        if not visual_detector:
+            print(f"   * Status Modul Visual : NONAKTIF [ ! ] (Import error: {_visual_import_error or 'modul tidak ditemukan'})")
+            print("   * Petunjuk            : Jalankan menggunakan virtual environment (.venv) yang memiliki inference-sdk & playwright.")
+        elif vis_res:
+            rf = vis_res.get("roboflow", {})
+            ocr = vis_res.get("ocr", {})
+            scr = vis_res.get("screenshot", {})
+            rf_enabled = rf.get("enabled", False)
+            rf_error = rf.get("error", "")
+
+            if scr and not scr.get("ok") and scr.get("error"):
+                print(f"   * Status Screenshot   : GAGAL [ ! ] ({scr.get('error')})")
+                print("   * Status Roboflow     : DILEWATI (Roboflow butuh gambar screenshot yang berhasil diambil)")
+            elif not rf_enabled:
+                print(f"   * Status Roboflow     : NONAKTIF / ERROR [ ! ] ({rf_error or 'kredensial API tidak valid'})")
             else:
-                print(f"   * Status Roboflow     : AKTIF & BERSIH [ V ] (Tidak ditemukan banner judol)")
+                ad_count = rf.get("ad_count", 0)
+                if rf.get("gambling_detected") or ad_count > 0:
+                    print(f"   * Status Roboflow     : AKTIF & TERDETEKSI [ ! ] ({ad_count} banner promosi judi online)")
+                else:
+                    print(f"   * Status Roboflow     : AKTIF & BERSIH [ V ] (Tidak ditemukan banner judol)")
 
-            if rf.get("predictions"):
-                pred_strs = [f"{p['class']} ({p['confidence']*100:.1f}%)" for p in rf['predictions'][:3]]
-                print(f"   * Klasifikasi Banner  : {', '.join(pred_strs)}")
-            annotated_path = rf.get("annotated_image_path")
-            if annotated_path:
-                print(f"   * Gambar Anotasi BBox : {annotated_path}")
-                if auto_open and os.path.exists(annotated_path):
-                    open_annotated_image(annotated_path)
-        
-        ocr_kws = ocr.get("ocr_keywords_found", [])
-        if ocr_kws:
-            print(f"   * Keyword Judol OCR   : {', '.join(ocr_kws)}")
-        if ocr.get("ocr_combined_text"):
-            sample_text = ocr['ocr_combined_text'][:80].replace('\n', ' ')
-            print(f"   * Teks Banner Terbaca : \"{sample_text}\"")
+                if rf.get("predictions"):
+                    pred_strs = [f"{p['class']} ({p['confidence']*100:.1f}%)" for p in rf['predictions'][:3]]
+                    print(f"   * Klasifikasi Banner  : {', '.join(pred_strs)}")
+                annotated_path = rf.get("annotated_image_path")
+                if annotated_path:
+                    print(f"   * Gambar Anotasi BBox : {annotated_path}")
+                    if auto_open and os.path.exists(annotated_path):
+                        open_annotated_image(annotated_path)
 
-    print("-" * 60)
-    print(" Indikator & Heuristik Utama:")
-    print(f"   * Keyword Judol Hits  : {features['judol_hits_total']} kata terdeteksi")
-    print(f"   * Keyword Density     : {features['keyword_density']:.4f}")
-    print(f"   * Domain Entropy      : {features['domain_entropy']:.4f}")
-    print(f"   * Suspicious TLD      : {'YA' if features['is_suspicious_tld'] else 'TIDAK'}")
-    print(f"   * Suspicious Subdomain: {features['suspicious_subdomain_score']:.2f}")
-    if features.get("is_raw_ip"):
-        print(f"   * Shadow Raw IP Host  : YA (Infrastruktur shadow mirror)")
-    if features.get("ad_networks_found"):
-        print(f"   * Judol Ad Networks   : {', '.join(features['ad_networks_found'])}")
-    if features.get("piracy_found"):
-        print(f"   * Piracy Ad Carrier   : {', '.join(features['piracy_found'])}")
-    print("=" * 60 + "\n")
+            ocr_kws = ocr.get("ocr_keywords_found", [])
+            if ocr_kws:
+                print(f"   * Keyword Judol OCR   : {', '.join(ocr_kws)}")
+            if ocr.get("ocr_combined_text"):
+                sample_text = ocr['ocr_combined_text'][:80].replace('\n', ' ')
+                print(f"   * Teks Banner Terbaca : \"{sample_text}\"")
+
+        print("-" * 60)
+        print(" Indikator & Heuristik Utama:")
+        print(f"   * Keyword Judol Hits  : {features['judol_hits_total']} kata terdeteksi")
+        print(f"   * Keyword Density     : {features['keyword_density']:.4f}")
+        print(f"   * Domain Entropy      : {features['domain_entropy']:.4f}")
+        print(f"   * Suspicious TLD      : {'YA' if features['is_suspicious_tld'] else 'TIDAK'}")
+        print(f"   * Suspicious Subdomain: {features['suspicious_subdomain_score']:.2f}")
+        if features.get("is_raw_ip"):
+            print(f"   * Shadow Raw IP Host  : YA (Infrastruktur shadow mirror)")
+        if features.get("ad_networks_found"):
+            print(f"   * Judol Ad Networks   : {', '.join(features['ad_networks_found'])}")
+        if features.get("piracy_found"):
+            print(f"   * Piracy Ad Carrier   : {', '.join(features['piracy_found'])}")
+        print("=" * 60 + "\n")
 
     return {
         "url": url,
+        "final_url": (scraped or {}).get("final_url", url),
+        "reachable": (scraped or {}).get("reachable", False),
         "title": title,
         "meta_description": meta_description,
         "label": pred_label,

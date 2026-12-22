@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Akses Diblokir — Jagantara AI DNS Guard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --navy: #0A1F38;
+      --gold: #D89B2B;
+      --danger: #DC2626;
+      --bg: #0F172A;
+      --card: #FFFFFF;
+      --border: #E5EAF0;
+      --text: #111827;
+      --muted: #6B7280;
+    }
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      background: radial-gradient(circle at top, #132B4A 0%, #0A1F38 65%, #061224 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .box {
+      max-width: 620px;
+      width: 100%;
+      background: var(--card);
+      border-radius: 18px;
+      padding: 36px 32px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      border-top: 5px solid var(--danger);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 17px;
+      color: var(--navy);
+      margin-bottom: 22px;
+    }
+    .brand span { color: var(--gold); }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #FEF2F2;
+      color: #991B1B;
+      border: 1px solid #FECACA;
+      margin-bottom: 14px;
+    }
+    h1 {
+      font-size: 26px;
+      color: var(--navy);
+      letter-spacing: -0.4px;
+      margin-bottom: 10px;
+    }
+    p.lead {
+      font-size: 14.5px;
+      color: var(--muted);
+      line-height: 1.6;
+      margin-bottom: 22px;
+    }
+    .meta {
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 22px;
+    }
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 0;
+      border-bottom: 1px solid #EEF2F7;
+      font-size: 13.5px;
+    }
+    .meta-row:last-child { border-bottom: none; }
+    .meta-label { color: var(--muted); font-weight: 500; }
+    .meta-val { font-weight: 600; color: var(--navy); text-align: right; word-break: break-all; }
+    .mono { font-family: 'DM Mono', monospace; font-size: 12.5px; }
+    .indicators {
+      list-style: none;
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .indicators li {
+      background: #FFFBEB;
+      color: #92400E;
+      border: 1px solid #FDE68A;
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .footer-note {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .actions {
+      margin-top: 20px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-block;
+      padding: 9px 16px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      color: var(--navy);
+      background: #fff;
+    }
+    .btn-primary {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="brand">Jagantara<span>.AI</span> &middot; DNS Guard</div>
+    <div><span class="badge">AKSES DOMAIN DIBLOKIR OTOMATIS</span></div>
+    <h1>Domain Terindikasi Judi Online</h1>
+    <p class="lead">
+      Permintaan DNS untuk domain berikut diblokir secara otomatis oleh <strong>Jagantara Autonomous DNS Guard</strong> karena terdeteksi sebagai situs judi online atau jaringan iklan perjudian oleh model Machine Learning kami.
+    </p>
+
+    <div class="meta">
+      <div class="meta-row">
+        <span class="meta-label">Domain Diminta</span>
+        <span class="meta-val mono">{{ domain }}</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Aturan Blokir</span>
+        <span class="meta-val mono">{{ rule_pattern }}</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Alasan</span>
+        <span class="meta-val">{{ reason }}</span>
+      </div>
+      {% if verdict %}
+      <div class="meta-row">
+        <span class="meta-label">Keyakinan Model ML</span>
+        <span class="meta-val">{{ (verdict.confidence * 100) | round(1) }}% (Skor Risiko: {{ verdict.risk_score }}/100)</span>
+      </div>
+      {% if verdict.indicators %}
+      <div style="padding-top:10px;">
+        <div class="meta-label" style="font-size:12.5px;">Indikator Terdeteksi:</div>
+        <ul class="indicators">
+          {% for ind in verdict.indicators %}
+            <li>{{ ind }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      {% endif %}
+    </div>
+
+    <p class="footer-note">
+      Jika Anda merasa pemblokiran ini adalah kekeliruan (<em>false positive</em>), hubungi administrator jaringan untuk menambahkan domain ke <strong>Allowlist</strong> melalui Dashboard Jagantara DNS Guard.
+    </p>
+
+    <div class="actions">
+      <a href="/dns-guard" class="btn btn-primary">Buka Dashboard DNS Guard</a>
+      <a href="/dossier?url=https://{{ domain }}" class="btn">Buat Laporan Dossier 303</a>
+    </div>
+  </div>
+</body>
+</html>
