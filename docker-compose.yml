@@ -1,0 +1,50 @@
+services:
+  jagantara-web:
+    build: .
+    container_name: jagantara-web
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PORT=8080
+      - FLASK_DEBUG=false
+      - DNS_GUARD_DB_PATH=/app/output/dns_guard.db
+      - DNS_GUARD_HOST=${DNS_GUARD_HOST:-192.168.1.100}
+      - DNS_GUARD_PORT=${DNS_GUARD_PORT:-53}
+      - DNS_GUARD_SINKHOLE_IP=${DNS_GUARD_SINKHOLE_IP:-192.168.1.100}
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - ./output:/app/output
+      - ./static/generated:/app/static/generated
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  jagantara-dns:
+    build: .
+    container_name: jagantara-dns
+    restart: unless-stopped
+    # Host networking preserves real LAN client IPs in the Wireshark-style traffic log
+    # and binds directly to LAN IP port 53 (UDP+TCP) without NAT masquerading.
+    network_mode: host
+    env_file:
+      - .env
+    environment:
+      - DNS_GUARD_DB_PATH=/app/output/dns_guard.db
+      - DNS_GUARD_HOST=${DNS_GUARD_HOST:-192.168.1.100}
+      - DNS_GUARD_PORT=${DNS_GUARD_PORT:-53}
+      - DNS_GUARD_SINKHOLE_IP=${DNS_GUARD_SINKHOLE_IP:-192.168.1.100}
+      - DNS_GUARD_UPSTREAM=${DNS_GUARD_UPSTREAM:-1.1.1.1:53,8.8.8.8:53}
+      - DNS_GUARD_MODE=${DNS_GUARD_MODE:-autonomous}
+      - DNS_GUARD_BLOCK_ACTION=${DNS_GUARD_BLOCK_ACTION:-nxdomain}
+    command:
+      - python
+      - -m
+      - dns_guard.service
+    volumes:
+      - ./output:/app/output
+      - ./static/generated:/app/static/generated

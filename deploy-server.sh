@@ -8,7 +8,12 @@
 set -euo pipefail
 
 PROJECT_NAME="web-checker-judol"
-PROJECT_DIR="$HOME/$PROJECT_NAME"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$SCRIPT_DIR/app.py" ]; then
+  PROJECT_DIR="${PROJECT_DIR:-$SCRIPT_DIR}"
+else
+  PROJECT_DIR="${PROJECT_DIR:-$HOME/$PROJECT_NAME}"
+fi
 PORT="${PORT:-8080}"
 GUNICORN_WORKERS="${GUNICORN_WORKERS:-2}"
 GUNICORN_THREADS="${GUNICORN_THREADS:-4}"
