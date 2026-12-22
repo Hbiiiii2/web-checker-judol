@@ -16,102 +16,294 @@
       --border: #E5EAF0;
       --text-pri: #111827;
       --text-sec: #6B7280;
-      --danger: #EF4444;
-      --success: #10B981;
+      --danger: #DC2626;
+      --success: #059669;
+      --warn: #D97706;
       --shadow-sm: 0 1px 3px rgba(10,31,56,0.06), 0 1px 2px rgba(10,31,56,0.04);
     }
     body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--text-pri); min-height: 100vh; display: flex; flex-direction: column; }
     nav {
       position: sticky; top: 0; z-index: 60; background: var(--navy); border-bottom: 1px solid rgba(255,255,255,0.08);
-      padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 12px 28px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     }
     .nav-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .nav-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #fff; font-weight: 700; font-size: 18px; }
+    .nav-brand { display: flex; align-items: center; gap: 8px; text-decoration: none; color: #fff; font-weight: 700; font-size: 19px; margin-right: 8px; }
     .nav-brand span { color: var(--gold); }
     .btn-nav { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.14); text-decoration: none; padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; font-family: inherit; }
     .btn-nav:hover { background: rgba(255,255,255,0.18); }
-    main { max-width: 1000px; width: 100%; margin: 0 auto; padding: 24px 18px 72px; flex: 1; }
-    .page-header { margin-bottom: 24px; }
-    .page-header h1 { font-size: 25px; color: var(--navy); letter-spacing: -0.4px; margin-bottom: 5px; }
+    .btn-nav.active { background: rgba(216,155,43,0.22); border-color: rgba(216,155,43,0.5); color: #FDE68A; }
+    main { max-width: 1120px; width: 100%; margin: 0 auto; padding: 24px 18px 72px; flex: 1; }
+    .page-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
+    .page-header h1 { font-size: 24px; color: var(--navy); letter-spacing: -0.4px; margin-bottom: 4px; }
     .page-header p { color: var(--text-sec); font-size: 13.5px; line-height: 1.5; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: var(--shadow-sm); margin-bottom: 16px; }
-    .card-title { font-size: 15.5px; font-weight: 700; color: var(--navy); margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
-    .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card-title { font-size: 15.5px; font-weight: 700; color: var(--navy); }
+    .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 999px; }
     .pill.ok { background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
     .pill.warn { background: #FFFBEB; color: #92400E; border: 1px solid #FDE68A; }
     .pill.err { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
-    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
-    th { background: #F8FAFC; font-weight: 600; color: var(--navy); }
-    tr:nth-child(even) { background: #F8FAFC; }
+    .pill.info { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input[type="text"] { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; font-family: inherit; min-width: 240px; }
+    .btn { border: 1px solid var(--border); background: #fff; color: var(--navy); padding: 7px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .btn:hover { background: #F1F5F9; }
+    .btn-primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .btn-danger { background: #FEF2F2; color: #991B1B; border-color: #FECACA; }
+    .btn-sm { padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    th, td { border-bottom: 1px solid #EEF2F7; padding: 9px 10px; text-align: left; vertical-align: middle; }
+    th { background: #F8FAFC; font-weight: 600; color: var(--navy); font-size: 12px; }
     .mono { font-family: 'DM Mono', monospace; font-size: 12px; }
     .empty { color: var(--text-sec); font-style: italic; }
-    .note { font-size: 12px; color: var(--text-sec); margin-top: 8px; }
-    .refresh { margin-top: 12px; }
+    .toggles { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid #EEF2F7; font-size: 13px; }
+    .toggles label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 500; }
+    .note { font-size: 12.5px; color: var(--text-sec); line-height: 1.5; margin-top: 10px; }
+    .toast { position: fixed; right: 20px; bottom: 20px; z-index: 90; background: var(--navy); color: #fff; padding: 10px 15px; border-radius: 10px; font-size: 13px; display: none; }
   </style>
 </head>
 <body>
   <nav>
     <div class="nav-left">
       <a href="/" class="nav-brand">Jagantara<span>.AI</span></a>
-      <a href="/" class="btn-nav">← Home</a>
-      <a href="/dns-guard" class="btn-nav" style="background:rgba(16,185,129,0.18);border-color:rgba(16,185,129,0.45);color:#A7F3D0;">DNS Guard (Baru)</a>
-      <a href="/dossier" class="btn-nav">Dossier OSINT</a>
+      <a href="/" class="btn-nav">Web Checker</a>
+      <a href="/dns-guard" class="btn-nav">DNS Guard</a>
+      <a href="/dossier" class="btn-nav">Dossier 303</a>
+      <a href="/ddns/status" class="btn-nav active">DDNS &amp; iptables</a>
     </div>
-    <div class="nav-actions"></div>
+    <div id="ipt-status-pill" class="pill {{ 'ok' if iptables_available else 'err' }}">
+      {% if iptables_available %}iptables Host Aktif{% else %}iptables Belum Terbaca{% endif %}
+    </div>
   </nav>
 
   <main>
     <div class="page-header">
-      <h1>DDNS Blocker Dashboard</h1>
-      <p>Pantau domain yang dipantau, lihat IP yang terdeteksi, dan aturan iptables yang aktif.</p>
+      <div>
+        <h1>DDNS Blocker &amp; Host Firewall Dashboard</h1>
+        <p>Memantau perubahan IP (A-record) domain judol secara otomatis (tersinkron dengan Jagantara DNS Guard) dan mengelola aturan <code>iptables INPUT (DROP)</code> secara aman.</p>
+      </div>
+      <div class="toolbar">
+        <button class="btn btn-primary" onclick="triggerSync()">Sync &amp; Resolve Sekarang</button>
+        <button class="btn" onclick="loadDDNS()">Refresh</button>
+      </div>
     </div>
 
+    <!-- Control Card -->
     <div class="card">
-      <div class="card-title">Domain & Status</div>
+      <div class="card-header">
+        <div class="card-title">Kontrol Domain &amp; Proteksi Firewall</div>
+        <span class="mono" style="color:var(--text-sec);">Last Sync: <strong id="ddns-last-run">{{ last_run_str }}</strong></span>
+      </div>
+      <div class="toolbar">
+        <input type="text" id="ddns-new-domain" placeholder="Tambah domain manual (contoh: slot88.xyz)" />
+        <button class="btn btn-primary" onclick="addDomain()">+ Pantau Domain</button>
+      </div>
+      <div class="toggles">
+        <label>
+          <input type="checkbox" id="chk-sync-dns" {% if sync_from_dns_guard %}checked{% endif %} onchange="updateConfig()" />
+          Auto-Sync domain terblokir dari DNS Guard
+        </label>
+        <label>
+          <input type="checkbox" id="chk-skip-cdn" {% if skip_shared_cdn %}checked{% endif %} onchange="updateConfig()" />
+          Lindungi Shared CDN IP (Cloudflare / GitHub / Google — direkomendasikan)
+        </label>
+        <label>
+          <input type="checkbox" id="chk-dry-run" {% if dry_run %}checked{% endif %} onchange="updateConfig()" />
+          Mode Dry-Run (hanya pantau, jangan ubah iptables)
+        </label>
+      </div>
+      <div class="note">
+        <strong>Keamanan Otomatis:</strong> Jaringan privat LAN (<code>192.168.0.0/16</code>, <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>127.0.0.0/8</code>) selalu dilindungi agar SSH &amp; akses lokal tidak pernah terblokir. Domain yang berada di balik Cloudflare/CDN tetap terblokir penuh di <a href="/dns-guard">DNS Guard</a> tanpa memblokir IP bersama di <code>iptables</code>.
+      </div>
+    </div>
+
+    <!-- Monitored Domains & Resolved IPs -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Domain yang Dipantau &amp; IP Terdeteksi</div>
+        <span id="ddns-count-pill" class="pill {{ 'ok' if domains else 'warn' }}">{{ domains|length }} Domain</span>
+      </div>
       <table>
-        <tr><th style="width:220px;">Domain yang Dipantau</th><td class="mono">{{ domain }}</td></tr>
-        <tr><th>State File</th><td class="mono">.ddns_state.json</td></tr>
-        <tr><th>Last Run</th><td class="mono">{{ last_run or 'Belum pernah dijalankan' }}</td></tr>
-        <tr><th>IP Terakhir Diketahui</th><td>
-          {% if previous_ips %}
-            <ul style="margin:0;padding-left:18px;">
-              {% for ip in previous_ips %}
-                <li class="mono">{{ ip }}</li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <span class="empty">Belum ada IP tercatat</span>
-          {% endif %}
-        </td></tr>
+        <thead>
+          <tr>
+            <th>Domain</th>
+            <th>IPv4 Terdeteksi (A-Record)</th>
+            <th>Status Firewall</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="ddns-domains-tbody">
+          <tr><td colspan="4" class="empty">Memuat data DDNS...</td></tr>
+        </tbody>
       </table>
     </div>
 
+    <!-- Active iptables INPUT (DROP) Rules -->
     <div class="card">
-      <div class="card-title">Aturan iptables INPUT (DROP)</div>
-      {% if iptables_rules %}
-        <table>
-          <thead><tr><th style="width:60px;">No</th><th>Rule</th></tr></thead>
-          <tbody>
-            {% for rule in iptables_rules %}
-              <tr><td class="mono">{{ loop.index }}</td><td class="mono">{{ rule }}</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% else %}
-        <span class="empty">Tidak ada aturan DROP aktif (atau tidak bisa membaca iptables).</span>
-      {% endif %}
-    </div>
-
-    <div class="card refresh">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span class="pill {{ 'ok' if previous_ips else 'warn' }}">
-          {% if previous_ips %} {{ previous_ips|length }} IP tercatat {% else %} Belum ada data {% endif %}
-        </span>
-        <button onclick="location.reload()" class="btn-nav">Refresh</button>
+      <div class="card-header">
+        <div class="card-title">Aturan iptables INPUT (DROP) Aktif di Host</div>
+        <span id="ipt-count-pill" class="pill info">{{ iptables_rules|length }} Rule</span>
       </div>
-      <div class="note">Catatan: Dashboard ini hanya <b>read-only</b>. Untuk menambahkan domain baru atau mengubah allowlist, edit file <code>.env</code> dan restart layanan.</div>
+      <div id="ipt-error-box" style="display:none;margin-bottom:10px;" class="pill err"></div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:60px;">No</th>
+            <th>Aturan iptables</th>
+            <th style="width:120px;">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="ipt-rules-tbody">
+          <tr><td colspan="3" class="empty">Memuat aturan iptables...</td></tr>
+        </tbody>
+      </table>
     </div>
   </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(t._t);
+      t._t = setTimeout(() => { t.style.display = 'none'; }, 3200);
+    }
+
+    function statusBadge(st) {
+      if (st === 'blocked') return '<span class="pill err">BLOCKED (iptables)</span>';
+      if (st === 'skipped_cdn') return '<span class="pill info">SHARED CDN (Aman di DNS Guard)</span>';
+      if (st === 'skipped_allowlist') return '<span class="pill ok">LAN ALLOWLIST</span>';
+      if (st === 'dry_run') return '<span class="pill warn">DRY-RUN</span>';
+      return '<span class="pill warn">' + esc(st) + '</span>';
+    }
+
+    function renderDDNS(d) {
+      document.getElementById('ddns-last-run').textContent = d.last_run_str || 'Belum pernah dijalankan';
+      document.getElementById('chk-sync-dns').checked = !!d.sync_from_dns_guard;
+      document.getElementById('chk-skip-cdn').checked = !!d.skip_shared_cdn;
+      document.getElementById('chk-dry-run').checked = !!d.dry_run;
+
+      const pill = document.getElementById('ipt-status-pill');
+      if (d.iptables_available) {
+        pill.className = 'pill ok';
+        pill.textContent = 'iptables Host Aktif';
+      } else {
+        pill.className = 'pill err';
+        pill.textContent = 'iptables Belum Terbaca';
+      }
+
+      const domains = d.domains || [];
+      const manualSet = new Set(d.manual_domains || []);
+      const ipsMap = d.ips_by_domain || {};
+      const countPill = document.getElementById('ddns-count-pill');
+      countPill.className = domains.length ? 'pill ok' : 'pill warn';
+      countPill.textContent = `${domains.length} Domain · ${(d.previous_ips || []).length} IP`;
+
+      const tbody = document.getElementById('ddns-domains-tbody');
+      if (!domains.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty">Belum ada domain yang dipantau. Tambahkan domain di atas atau aktifkan Auto-Sync DNS Guard.</td></tr>';
+      } else {
+        tbody.innerHTML = domains.map(dom => {
+          const entries = ipsMap[dom] || [];
+          const ipHtml = entries.length
+            ? entries.map(e => `<div class="mono" style="margin:2px 0;">${esc(e.ip)}</div>`).join('')
+            : '<span class="empty">Belum ada A-record / menunggu sync</span>';
+          const stHtml = entries.length
+            ? entries.map(e => `<div style="margin:3px 0;">${statusBadge(e.status)} <span style="font-size:11.5px;color:var(--text-sec);">${esc(e.note || '')}</span></div>`).join('')
+            : '<span class="empty">-</span>';
+          const removeBtn = manualSet.has(dom)
+            ? `<button class="btn btn-danger btn-sm" onclick="removeDomain('${esc(dom)}')">Hapus</button>`
+            : '<span style="font-size:11.5px;color:var(--text-sec);">Auto DNS Guard</span>';
+          return `<tr><td class="mono"><strong>${esc(dom)}</strong></td><td>${ipHtml}</td><td>${stHtml}</td><td>${removeBtn}</td></tr>`;
+        }).join('');
+      }
+
+      const errBox = document.getElementById('ipt-error-box');
+      if (d.iptables_error) {
+        errBox.style.display = 'inline-flex';
+        errBox.textContent = d.iptables_error;
+      } else {
+        errBox.style.display = 'none';
+      }
+
+      const rules = d.iptables_rules || [];
+      document.getElementById('ipt-count-pill').textContent = `${rules.length} Rule`;
+      const rtbody = document.getElementById('ipt-rules-tbody');
+      if (!rules.length) {
+        rtbody.innerHTML = `<tr><td colspan="3" class="empty">${d.iptables_available ? 'iptables terbaca normal — belum ada IP non-CDN yang perlu diblokir di chain INPUT.' : 'Tidak dapat membaca iptables host.'}</td></tr>`;
+      } else {
+        rtbody.innerHTML = rules.map((line, i) => {
+          const parts = line.trim().split(/\s+/);
+          const srcIp = parts.length >= 5 ? parts[4] : '';
+          const canDel = srcIp && /^\d+\.\d+\.\d+\.\d+$/.test(srcIp) && line.includes('jagantara-ddns');
+          return `<tr>
+            <td class="mono">${i + 1}</td>
+            <td class="mono">${esc(line)}</td>
+            <td>${canDel ? `<button class="btn btn-danger btn-sm" onclick="removeIp('${esc(srcIp)}')">Hapus IP</button>` : '<span class="empty">-</span>'}</td>
+          </tr>`;
+        }).join('');
+      }
+    }
+
+    async function loadDDNS() {
+      try {
+        const res = await fetch('/api/ddns/status');
+        const json = await res.json();
+        if (json.ok) renderDDNS(json.data);
+      } catch (e) {}
+    }
+
+    async function updateConfig() {
+      const payload = {
+        sync_from_dns_guard: document.getElementById('chk-sync-dns').checked,
+        skip_shared_cdn: document.getElementById('chk-skip-cdn').checked,
+        dry_run: document.getElementById('chk-dry-run').checked,
+      };
+      await fetch('/api/ddns/config', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+      showToast('Konfigurasi DDNS disimpan & sync dipicu...');
+      setTimeout(loadDDNS, 2500);
+    }
+
+    async function addDomain() {
+      const inp = document.getElementById('ddns-new-domain');
+      const dom = inp.value.trim();
+      if (!dom) return showToast('Masukkan domain terlebih dahulu.');
+      const res = await fetch('/api/ddns/config', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ add_domain: dom }) });
+      const data = await res.json();
+      if (data.ok) {
+        inp.value = '';
+        showToast(`Domain ${dom} ditambahkan & sedang di-resolve...`);
+        setTimeout(loadDDNS, 2500);
+      } else {
+        showToast(data.error || 'Gagal menambahkan domain');
+      }
+    }
+
+    async function removeDomain(dom) {
+      await fetch('/api/ddns/config', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ remove_domain: dom }) });
+      showToast(`Domain ${dom} dihapus dari pantauan manual.`);
+      setTimeout(loadDDNS, 2500);
+    }
+
+    async function removeIp(ip) {
+      await fetch('/api/ddns/remove-ip', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ ip }) });
+      showToast(`Menghapus rule iptables untuk ${ip}...`);
+      setTimeout(loadDDNS, 2500);
+    }
+
+    async function triggerSync() {
+      await fetch('/api/ddns/sync', { method: 'POST' });
+      showToast('Sinkronisasi DDNS & iptables sedang berjalan...');
+      setTimeout(loadDDNS, 2800);
+    }
+
+    loadDDNS();
+    setInterval(loadDDNS, 6000);
+  </script>
 </body>
 </html>

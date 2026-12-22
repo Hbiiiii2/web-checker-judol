@@ -24,6 +24,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Install Playwright browser and OS dependencies for screenshot support
 RUN playwright install --with-deps chromium
 
+# Install iptables for Jagantara DDNS host firewall sync (kept after Playwright to preserve build cache)
+RUN apt-get update && apt-get install -y --no-install-recommends iptables && rm -rf /var/lib/apt/lists/*
+
 # Copy application source code
 COPY . .
 

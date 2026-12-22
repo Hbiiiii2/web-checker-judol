@@ -16,6 +16,7 @@ services:
       - DNS_GUARD_BLOCK_ACTION=${DNS_GUARD_BLOCK_ACTION:-zero_ip}
       - DNS_GUARD_INLINE_TIMEOUT=${DNS_GUARD_INLINE_TIMEOUT:-3.5}
       - DNS_GUARD_BLOCK_DOH_RESOLVERS=${DNS_GUARD_BLOCK_DOH_RESOLVERS:-true}
+      - DDNS_STATE_FILE=/app/output/ddns_state.json
     ports:
       - "${PORT:-8080}:8080"
     volumes:
@@ -37,6 +38,9 @@ services:
     # Host networking preserves real LAN client IPs in the Wireshark-style traffic log
     # and binds directly to LAN IP port 53 (UDP+TCP) without NAT masquerading.
     network_mode: host
+    # NET_ADMIN allows reading and updating host iptables rules for /ddns/status safely
+    cap_add:
+      - NET_ADMIN
     env_file:
       - .env
     environment:
@@ -49,6 +53,9 @@ services:
       - DNS_GUARD_BLOCK_ACTION=${DNS_GUARD_BLOCK_ACTION:-zero_ip}
       - DNS_GUARD_INLINE_TIMEOUT=${DNS_GUARD_INLINE_TIMEOUT:-3.5}
       - DNS_GUARD_BLOCK_DOH_RESOLVERS=${DNS_GUARD_BLOCK_DOH_RESOLVERS:-true}
+      - DDNS_STATE_FILE=/app/output/ddns_state.json
+      - DDNS_SYNC_INTERVAL=${DDNS_SYNC_INTERVAL:-60}
+      - DDNS_SKIP_SHARED_CDN=${DDNS_SKIP_SHARED_CDN:-true}
     command:
       - python
       - -m

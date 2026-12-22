@@ -57,6 +57,7 @@ from predict import (
     is_ip_host,
 )
 
+import ddns_blocker
 from dns_guard.config import load_config as load_dns_guard_config
 from dns_guard.storage import DNSGuardStorage
 from dns_guard.inspector import DomainInspector
@@ -1090,40 +1091,122 @@ def dossier_download(submission_id: str, filename: str):
     return send_from_directory(target_dir, safe_file, as_attachment=True)
 
 
+def _build_ddns_status_payload() -> dict:
+    state = ddns_blocker.load_state()
+    settings = dns_guard_storage.get_settings()
+
+    # Fallback direct iptables read if running natively without jagantara-dns host snapshot
+    iptables_available = bool(state.get('iptables_available', False))
+    iptables_rules = list(state.get('iptables_rules') or [])
+    iptables_error = str(state.get('iptables_error') or '')
+    if not iptables_available and not state.get('last_run'):
+        ok, direct_rules, err = ddns_blocker.read_iptables_drop_rules()
+        if ok:
+            iptables_available = True
+            iptables_rules = direct_rules
+            iptables_error = ''
+        elif not iptables_error:
+            iptables_error = err
+
+    env_domains = [d.strip().lower() for d in os.getenv('DDNS_DOMAIN', '').split(',') if d.strip()]
+    manual_domains = settings.get('ddns_manual_domains')
+    if manual_domains is None:
+        manual_domains = state.get('manual_domains') or env_domains
+    sync_from_dns_guard = bool(settings.get('ddns_sync_from_dns_guard', state.get('sync_from_dns_guard', True)))
+    dry_run = bool(settings.get('ddns_dry_run', state.get('dry_run', False)))
+    skip_shared_cdn = bool(settings.get('ddns_skip_shared_cdn', state.get('skip_shared_cdn', True)))
+
+    domains = list(state.get('domains') or [])
+    if not domains:
+        domains = list(manual_domains)
+        if sync_from_dns_guard:
+            for rule in dns_guard_storage.get_rules(rule_type='BLOCK', limit=100):
+                pat = str(rule.get('pattern') or '').strip().lower()
+                if pat and pat not in domains:
+                    domains.append(pat)
+
+    return {
+        'domains': domains,
+        'manual_domains': list(manual_domains),
+        'domain': ', '.join(domains) if domains else '-',
+        'previous_ips': state.get('previous_ips', []),
+        'blocked_ips': state.get('blocked_ips', []),
+        'ips_by_domain': state.get('ips_by_domain', {}),
+        'last_run': state.get('last_run'),
+        'last_run_str': state.get('last_run_str') or 'Belum pernah dijalankan',
+        'iptables_available': iptables_available,
+        'iptables_rules': iptables_rules,
+        'iptables_error': iptables_error,
+        'sync_from_dns_guard': sync_from_dns_guard,
+        'dry_run': dry_run,
+        'skip_shared_cdn': skip_shared_cdn,
+        'state_file': ddns_blocker.get_state_file(),
+    }
+
+
 @app.route('/ddns/status')
 def ddns_status():
-    """Dashboard ringkas: domain yang dipantau, IP saat ini, IP yang diblokir, dan aturan iptables."""
-    state_path = os.path.join(os.path.dirname(__file__), '.ddns_state.json')
-    state = {"previous_ips": [], "last_run": None}
-    if os.path.isfile(state_path):
-        try:
-            with open(state_path, "r", encoding="utf-8") as f:
-                state = json.load(f) or state
-        except Exception:
-            pass
+    """Dashboard DDNS Blocker terintegrasi dengan host iptables & Jagantara DNS Guard."""
+    data = _build_ddns_status_payload()
+    return render_template('ddns_dashboard.html', **data)
 
-    # Ambil aturan iptables yang terkait DROP (jika ada)
-    iptables_rules = []
-    try:
-        import subprocess
-        res = subprocess.run(
-            ["iptables", "-L", "INPUT", "-n", "--line-numbers"],
-            capture_output=True, text=True, timeout=10,
-        )
-        if res.returncode == 0:
-            for line in res.stdout.splitlines():
-                if "DROP" in line:
-                    iptables_rules.append(line.strip())
-    except Exception:
-        iptables_rules = ["Gagal membaca iptables (butuh akses root/sudo)"]
 
-    return render_template(
-        'ddns_dashboard.html',
-        domain=os.getenv('DDNS_DOMAIN', '-'),
-        previous_ips=state.get('previous_ips', []),
-        last_run=state.get('last_run'),
-        iptables_rules=iptables_rules,
-    )
+@app.route('/api/ddns/status')
+def api_ddns_status():
+    return jsonify({'ok': True, 'data': _build_ddns_status_payload()}), 200
+
+
+@app.route('/api/ddns/config', methods=['POST'])
+def api_ddns_config():
+    payload = request.get_json(silent=True) or {}
+    updates = {}
+    if 'sync_from_dns_guard' in payload:
+        updates['ddns_sync_from_dns_guard'] = bool(payload['sync_from_dns_guard'])
+    if 'dry_run' in payload:
+        updates['ddns_dry_run'] = bool(payload['dry_run'])
+    if 'skip_shared_cdn' in payload:
+        updates['ddns_skip_shared_cdn'] = bool(payload['skip_shared_cdn'])
+
+    settings = dns_guard_storage.get_settings()
+    manual = list(settings.get('ddns_manual_domains') or [])
+    if 'add_domain' in payload:
+        dom = dns_normalize_domain(str(payload['add_domain'] or ''))
+        if not dom:
+            return jsonify({'ok': False, 'error': 'Domain tidak valid'}), 400
+        if dom not in manual:
+            manual.append(dom)
+        updates['ddns_manual_domains'] = manual
+    if 'remove_domain' in payload:
+        dom = dns_normalize_domain(str(payload['remove_domain'] or ''))
+        manual = [d for d in manual if d != dom]
+        updates['ddns_manual_domains'] = manual
+
+    updates['ddns_trigger_ts'] = time.time()
+    dns_guard_storage.update_settings(updates)
+    return jsonify({'ok': True, 'data': _build_ddns_status_payload()}), 200
+
+
+@app.route('/api/ddns/sync', methods=['POST'])
+def api_ddns_sync():
+    dns_guard_storage.set_setting('ddns_trigger_ts', time.time())
+    return jsonify({'ok': True, 'message': 'Sinkronisasi DDNS & iptables dijadwalkan (selesai dalam ~2-5 detik)'}), 200
+
+
+@app.route('/api/ddns/remove-ip', methods=['POST'])
+def api_ddns_remove_ip():
+    payload = request.get_json(silent=True) or {}
+    ip = str(payload.get('ip') or '').strip()
+    if not ip:
+        return jsonify({'ok': False, 'error': 'IP wajib diisi'}), 400
+    settings = dns_guard_storage.get_settings()
+    pending = list(settings.get('ddns_remove_ips') or [])
+    if ip not in pending:
+        pending.append(ip)
+    dns_guard_storage.update_settings({
+        'ddns_remove_ips': pending,
+        'ddns_trigger_ts': time.time(),
+    })
+    return jsonify({'ok': True, 'ip': ip}), 200
 
 
 @app.route('/dns-guard')

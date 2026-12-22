@@ -15,6 +15,7 @@ import logging
 import os
 import signal
 import sys
+import threading
 import time
 
 # Ensure repository root is importable
@@ -26,8 +27,85 @@ from dotenv import load_dotenv
 
 load_dotenv(os.path.join(REPO_ROOT, ".env"))
 
+import ddns_blocker
 from dns_guard.config import load_config, parse_upstream_servers
 from dns_guard.dns_server import JagantaraDNSServer
+
+LOGGER = logging.getLogger("dns_guard.service")
+
+
+def _run_ddns_sync_once(storage) -> None:
+    """Sync monitored DDNS domains (DNS Guard BLOCK rules + manual domains) & iptables snapshot."""
+    settings = storage.get_settings()
+
+    # Process any pending IP removal requests sent from /ddns/status dashboard
+    pending_removals = settings.get("ddns_remove_ips") or []
+    if pending_removals:
+        for ip in list(pending_removals):
+            ddns_blocker.iptables_remove_block(str(ip))
+        storage.set_setting("ddns_remove_ips", [])
+
+    env_domains = [
+        d.strip().lower()
+        for d in os.getenv("DDNS_DOMAIN", "").split(",")
+        if d.strip()
+    ]
+    manual_domains = settings.get("ddns_manual_domains")
+    if manual_domains is None:
+        manual_domains = env_domains
+    sync_from_dns_guard = bool(settings.get("ddns_sync_from_dns_guard", True))
+    dry_run = bool(
+        settings.get(
+            "ddns_dry_run",
+            os.getenv("DDNS_DRY_RUN", "false").strip().lower() in ("1", "true", "yes"),
+        )
+    )
+    skip_shared_cdn = bool(
+        settings.get(
+            "ddns_skip_shared_cdn",
+            os.getenv("DDNS_SKIP_SHARED_CDN", "true").strip().lower() in ("1", "true", "yes"),
+        )
+    )
+
+    domains = list(manual_domains)
+    if sync_from_dns_guard:
+        for rule in storage.get_rules(rule_type="BLOCK", limit=100):
+            pat = str(rule.get("pattern") or "").strip().lower()
+            if pat and pat not in domains:
+                domains.append(pat)
+
+    ddns_blocker.sync_domains(
+        domains=domains,
+        dry_run=dry_run,
+        skip_shared_cdn=skip_shared_cdn,
+        manual_domains=list(manual_domains),
+        sync_from_dns_guard=sync_from_dns_guard,
+    )
+
+
+def _start_ddns_sync_thread(storage, stop_event: threading.Event) -> threading.Thread:
+    interval = max(15, int(os.getenv("DDNS_SYNC_INTERVAL", "60") or "60"))
+
+    def _loop():
+        last_sync = 0.0
+        last_trigger = 0.0
+        while not stop_event.is_set():
+            try:
+                settings = storage.get_settings()
+                trigger_ts = float(settings.get("ddns_trigger_ts", 0) or 0)
+                has_removals = bool(settings.get("ddns_remove_ips"))
+                now = time.time()
+                if has_removals or trigger_ts > last_trigger or (now - last_sync) >= interval:
+                    _run_ddns_sync_once(storage)
+                    last_sync = time.time()
+                    last_trigger = max(last_trigger, trigger_ts)
+            except Exception as exc:
+                LOGGER.warning("[DDNS-Sync] Sync cycle failed: %s", exc)
+            stop_event.wait(2.0)
+
+    t = threading.Thread(target=_loop, name="jagantara-ddns-sync", daemon=True)
+    t.start()
+    return t
 
 
 def _setup_logging(verbose: bool = False) -> None:
@@ -112,10 +190,12 @@ def main(argv=None) -> None:
         server.storage.update_settings(seed)
 
     stop_requested = False
+    ddns_stop = threading.Event()
 
     def _handle_signal(signum, _frame):
         nonlocal stop_requested
         stop_requested = True
+        ddns_stop.set()
 
     signal.signal(signal.SIGINT, _handle_signal)
     if hasattr(signal, "SIGTERM"):
@@ -154,10 +234,15 @@ def main(argv=None) -> None:
     print("  Tekan Ctrl+C untuk berhenti.")
     print("=" * 66, flush=True)
 
+    # Start integrated DDNS & host iptables monitor (shares /app/output/ddns_state.json)
+    ddns_thread = _start_ddns_sync_thread(server.storage, ddns_stop)
+
     try:
         while not stop_requested:
             time.sleep(0.5)
     finally:
+        ddns_stop.set()
+        ddns_thread.join(timeout=3.0)
         server.stop()
 
 
