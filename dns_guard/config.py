@@ -70,11 +70,16 @@ class DNSGuardConfig:
 
     # 'autonomous' = actively block detected domains; 'monitor' = log & detect only
     mode: str = "autonomous"
-    # 'nxdomain' | 'zero_ip' | 'sinkhole'
-    block_action: str = "nxdomain"
+    # 'zero_ip' (0.0.0.0 / ::) | 'nxdomain' | 'sinkhole'
+    block_action: str = "zero_ip"
     sinkhole_ip: str = "192.168.1.100"
 
-    # Dynamic short TTL for unknown domains currently being inspected by ML
+    # Inline first-query ML inspection budget (seconds).
+    # Holds unknown domain Query #1 briefly so Stage 1 ML can block BEFORE page loads!
+    # Set to 0 to fall back to purely async inspection.
+    inline_inspect_timeout: float = 3.5
+
+    # Dynamic short TTL for unknown domains if inline inspection times out or escalates to Stage 2
     unknown_ttl: int = 10
     blocked_ttl: int = 60
 
@@ -93,9 +98,10 @@ class DNSGuardConfig:
     queue_max_size: int = 500
     scrape_timeout: int = 6
 
-    # Anti-loop / DoH canary / retention
+    # Anti-loop / DoH canary & resolver bypass protection / retention
     ignore_client_ips: List[str] = field(default_factory=list)
     block_doh_canary: bool = True
+    block_doh_resolvers: bool = True
     max_traffic_logs: int = 20000
     rules_reload_interval: float = 2.0
 
@@ -109,9 +115,9 @@ def load_config() -> DNSGuardConfig:
     if mode not in ("autonomous", "monitor"):
         mode = "autonomous"
 
-    block_action = os.getenv("DNS_GUARD_BLOCK_ACTION", "nxdomain").strip().lower()
+    block_action = os.getenv("DNS_GUARD_BLOCK_ACTION", "zero_ip").strip().lower()
     if block_action not in ("nxdomain", "zero_ip", "sinkhole"):
-        block_action = "nxdomain"
+        block_action = "zero_ip"
 
     default_db = os.path.join(REPO_ROOT, "output", "dns_guard.db")
 
@@ -127,6 +133,9 @@ def load_config() -> DNSGuardConfig:
         block_action=block_action,
         sinkhole_ip=os.getenv("DNS_GUARD_SINKHOLE_IP", "192.168.1.100").strip()
         or "192.168.1.100",
+        inline_inspect_timeout=max(
+            0.0, min(8.0, _env_float("DNS_GUARD_INLINE_TIMEOUT", 3.5))
+        ),
         unknown_ttl=max(1, _env_int("DNS_GUARD_UNKNOWN_TTL", 10)),
         blocked_ttl=max(1, _env_int("DNS_GUARD_BLOCKED_TTL", 60)),
         safe_cache_hours=max(1, _env_int("DNS_GUARD_SAFE_CACHE_HOURS", 24)),
@@ -144,6 +153,7 @@ def load_config() -> DNSGuardConfig:
         scrape_timeout=max(2, _env_int("DNS_GUARD_SCRAPE_TIMEOUT", 6)),
         ignore_client_ips=ignore_ips,
         block_doh_canary=_env_bool("DNS_GUARD_BLOCK_DOH_CANARY", True),
+        block_doh_resolvers=_env_bool("DNS_GUARD_BLOCK_DOH_RESOLVERS", True),
         max_traffic_logs=max(500, _env_int("DNS_GUARD_MAX_LOGS", 20000)),
         rules_reload_interval=max(0.5, _env_float("DNS_GUARD_RULES_RELOAD_SEC", 2.0)),
     )

@@ -96,6 +96,7 @@ def main(argv=None) -> None:
         ("mode", cfg.mode),
         ("block_action", cfg.block_action),
         ("sinkhole_ip", cfg.sinkhole_ip),
+        ("inline_inspect_timeout", cfg.inline_inspect_timeout),
         ("unknown_ttl", cfg.unknown_ttl),
         ("blocked_ttl", cfg.blocked_ttl),
         ("ml_block_threshold", cfg.ml_block_threshold),
@@ -103,6 +104,7 @@ def main(argv=None) -> None:
         ("enable_visual_escalation", cfg.enable_visual_escalation),
         ("strict_lexical_block", cfg.strict_lexical_block),
         ("block_doh_canary", cfg.block_doh_canary),
+        ("block_doh_resolvers", cfg.block_doh_resolvers),
     ):
         if k not in existing:
             seed[k] = v

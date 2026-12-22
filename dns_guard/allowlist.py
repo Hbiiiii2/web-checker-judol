@@ -38,9 +38,36 @@ LOCAL_ONLY_SUFFIXES: Set[str] = {
     "test",
 }
 
-# Browser DNS-over-HTTPS canary domains (Mozilla Firefox RFC / standard).
+# Browser DNS-over-HTTPS canary domains (Mozilla Firefox RFC / Apple iCloud Private Relay).
 DOH_CANARY_DOMAINS: Set[str] = {
     "use-application-dns.net",
+    "mask.icloud.com",
+    "mask-h2.icloud.com",
+}
+
+# Public DoH/DoT resolver bootstrap domains: blocking these forces Chrome/Edge/Android
+# to fall back to Jagantara LAN DNS instead of silently bypassing port 53 over HTTPS.
+# (Jagantara DNS itself forwards upstream via raw IP 1.1.1.1 / 8.8.8.8 so it is unaffected.)
+DOH_BYPASS_DOMAINS: Set[str] = {
+    "dns.google",
+    "dns.google.com",
+    "dns64.dns.google",
+    "cloudflare-dns.com",
+    "mozilla.cloudflare-dns.com",
+    "chrome.cloudflare-dns.com",
+    "one.one.one.one",
+    "1dot1dot1dot1.cloudflare-dns.com",
+    "dns.quad9.net",
+    "dns9.quad9.net",
+    "dns10.quad9.net",
+    "dns11.quad9.net",
+    "doh.opendns.com",
+    "dns.opendns.com",
+    "dns.nextdns.io",
+    "dns.adguard.com",
+    "dns.adguard-dns.com",
+    "doh.cleanbrowsing.org",
+    "dns.switch.ch",
 }
 
 # Multi-tenant / shared-hosting platforms: if a gambling page is hosted on a
@@ -84,6 +111,18 @@ SHARED_HOSTING_SUFFIXES: Set[str] = {
     "rf.gd",
     "epizy.com",
     "infinityfreeapp.com",
+    "lovable.app",
+    "supabase.co",
+    "surge.sh",
+    "glitch.me",
+    "pythonanywhere.com",
+    "bubbleapps.io",
+    "framer.website",
+    "webflow.io",
+    "b-cdn.net",
+    "r2.dev",
+    "storage.googleapis.com",
+    "blob.core.windows.net",
 }
 
 # Curated built-in safe suffixes (OS, DNS/PKI, CDNs, dev infra, banking, gov/edu, trusted news).
@@ -105,11 +144,20 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "verisign.com",
     "entrust.net",
     "cloudflare.com",
-    "cloudflare-dns.com",
-    "one.one.one.one",
-    "dns.google",
-    "quad9.net",
-    "opendns.com",
+    "cloudflareinsights.com",
+    # Telemetry / observability / dev SaaS (non-web noise reduction)
+    "sentry.io",
+    "posthog.com",
+    "datadoghq.com",
+    "clarity.ms",
+    "google-analytics.com",
+    "googletagmanager.com",
+    "gravatar.com",
+    "stripe.com",
+    "midtrans.com",
+    "vscode.dev",
+    "visualstudio.com",
+    "cursor.sh",
     # Google / Android / YouTube (excluding sites.google.com which is checked first)
     "google.com",
     "google.co.id",
@@ -413,3 +461,8 @@ def is_known_judol_ad_network(domain: str) -> bool:
 def is_doh_canary(domain: str) -> bool:
     """Return True if *domain* is a browser DoH canary domain."""
     return normalize_domain(domain) in DOH_CANARY_DOMAINS
+
+
+def is_doh_bypass_domain(domain: str) -> bool:
+    """Return True if *domain* is a public DoH/DoT resolver bootstrap endpoint."""
+    return domain_matches_any(domain, DOH_BYPASS_DOMAINS)

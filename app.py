@@ -1138,6 +1138,8 @@ def dns_guard_page():
         'enable_visual_escalation': dns_guard_config.enable_visual_escalation,
         'strict_lexical_block': dns_guard_config.strict_lexical_block,
         'block_doh_canary': dns_guard_config.block_doh_canary,
+        'block_doh_resolvers': dns_guard_config.block_doh_resolvers,
+        'inline_inspect_timeout': dns_guard_config.inline_inspect_timeout,
         'unknown_ttl': dns_guard_config.unknown_ttl,
     })
     return render_template(
@@ -1176,6 +1178,8 @@ def api_dns_stats():
         'enable_visual_escalation': dns_guard_config.enable_visual_escalation,
         'strict_lexical_block': dns_guard_config.strict_lexical_block,
         'block_doh_canary': dns_guard_config.block_doh_canary,
+        'block_doh_resolvers': dns_guard_config.block_doh_resolvers,
+        'inline_inspect_timeout': dns_guard_config.inline_inspect_timeout,
         'unknown_ttl': dns_guard_config.unknown_ttl,
     })
     return jsonify({'ok': True, 'stats': stats, 'settings': settings}), 200
@@ -1325,6 +1329,13 @@ def api_dns_settings():
         updates['strict_lexical_block'] = bool(payload['strict_lexical_block'])
     if 'block_doh_canary' in payload:
         updates['block_doh_canary'] = bool(payload['block_doh_canary'])
+    if 'block_doh_resolvers' in payload:
+        updates['block_doh_resolvers'] = bool(payload['block_doh_resolvers'])
+    if 'inline_inspect_timeout' in payload:
+        try:
+            updates['inline_inspect_timeout'] = max(0.0, min(8.0, float(payload['inline_inspect_timeout'])))
+        except (TypeError, ValueError):
+            pass
     if 'ml_block_threshold' in payload:
         try:
             thr = float(payload['ml_block_threshold'])

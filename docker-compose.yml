@@ -1,5 +1,6 @@
 services:
   jagantara-web:
+    image: jagantara-ai:latest
     build: .
     container_name: jagantara-web
     restart: unless-stopped
@@ -12,6 +13,9 @@ services:
       - DNS_GUARD_HOST=${DNS_GUARD_HOST:-192.168.1.100}
       - DNS_GUARD_PORT=${DNS_GUARD_PORT:-53}
       - DNS_GUARD_SINKHOLE_IP=${DNS_GUARD_SINKHOLE_IP:-192.168.1.100}
+      - DNS_GUARD_BLOCK_ACTION=${DNS_GUARD_BLOCK_ACTION:-zero_ip}
+      - DNS_GUARD_INLINE_TIMEOUT=${DNS_GUARD_INLINE_TIMEOUT:-3.5}
+      - DNS_GUARD_BLOCK_DOH_RESOLVERS=${DNS_GUARD_BLOCK_DOH_RESOLVERS:-true}
     ports:
       - "${PORT:-8080}:8080"
     volumes:
@@ -25,7 +29,9 @@ services:
       start_period: 20s
 
   jagantara-dns:
-    build: .
+    image: jagantara-ai:latest
+    depends_on:
+      - jagantara-web
     container_name: jagantara-dns
     restart: unless-stopped
     # Host networking preserves real LAN client IPs in the Wireshark-style traffic log
@@ -40,7 +46,9 @@ services:
       - DNS_GUARD_SINKHOLE_IP=${DNS_GUARD_SINKHOLE_IP:-192.168.1.100}
       - DNS_GUARD_UPSTREAM=${DNS_GUARD_UPSTREAM:-1.1.1.1:53,8.8.8.8:53}
       - DNS_GUARD_MODE=${DNS_GUARD_MODE:-autonomous}
-      - DNS_GUARD_BLOCK_ACTION=${DNS_GUARD_BLOCK_ACTION:-nxdomain}
+      - DNS_GUARD_BLOCK_ACTION=${DNS_GUARD_BLOCK_ACTION:-zero_ip}
+      - DNS_GUARD_INLINE_TIMEOUT=${DNS_GUARD_INLINE_TIMEOUT:-3.5}
+      - DNS_GUARD_BLOCK_DOH_RESOLVERS=${DNS_GUARD_BLOCK_DOH_RESOLVERS:-true}
     command:
       - python
       - -m

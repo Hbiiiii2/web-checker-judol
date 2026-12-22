@@ -18,6 +18,7 @@ from dnslib.server import BaseResolver, DNSLogger, DNSServer
 
 from dns_guard.allowlist import (
     is_builtin_safe,
+    is_doh_bypass_domain,
     is_doh_canary,
     is_known_judol_ad_network,
     is_valid_public_domain,
@@ -121,9 +122,11 @@ class JagantaraDNSResolver(BaseResolver):
                 "mode": self.config.mode,
                 "block_action": self.config.block_action,
                 "sinkhole_ip": self.config.sinkhole_ip,
+                "inline_inspect_timeout": self.config.inline_inspect_timeout,
                 "unknown_ttl": self.config.unknown_ttl,
                 "blocked_ttl": self.config.blocked_ttl,
                 "block_doh_canary": self.config.block_doh_canary,
+                "block_doh_resolvers": self.config.block_doh_resolvers,
             }
         )
 
@@ -217,9 +220,17 @@ class JagantaraDNSResolver(BaseResolver):
         mode = str(settings.get("mode", self.config.mode)).lower()
         block_action = str(settings.get("block_action", self.config.block_action)).lower()
         sinkhole_ip = str(settings.get("sinkhole_ip", self.config.sinkhole_ip))
+        inline_timeout = float(
+            settings.get("inline_inspect_timeout", self.config.inline_inspect_timeout)
+            if settings.get("inline_inspect_timeout") is not None
+            else self.config.inline_inspect_timeout
+        )
         unknown_ttl = int(settings.get("unknown_ttl", self.config.unknown_ttl) or 10)
         blocked_ttl = int(settings.get("blocked_ttl", self.config.blocked_ttl) or 60)
         block_doh_canary = bool(settings.get("block_doh_canary", self.config.block_doh_canary))
+        block_doh_resolvers = bool(
+            settings.get("block_doh_resolvers", self.config.block_doh_resolvers)
+        )
 
         def _log(action: str, reason: str = "", rcode: str = "NOERROR", verdict: str = "") -> None:
             latency_ms = (time.perf_counter() - t0) * 1000.0
@@ -244,11 +255,17 @@ class JagantaraDNSResolver(BaseResolver):
         ):
             return self._forward_upstream(request, use_tcp=use_tcp)
 
-        # 2. DoH Canary block (prevents Firefox from silently bypassing local DNS)
+        # 2. DoH Canary & Public DoH Resolver block (stops browsers from bypassing LAN DNS)
         if block_doh_canary and is_doh_canary(domain):
             reply = request.reply()
             reply.header.rcode = RCODE.NXDOMAIN
-            _log("DOH_CANARY", "Disabled browser DoH bypass", "NXDOMAIN", "SYSTEM")
+            _log("DOH_CANARY", "Disabled browser DoH canary bypass", "NXDOMAIN", "SYSTEM")
+            return reply
+
+        if block_doh_resolvers and is_doh_bypass_domain(domain):
+            reply = request.reply()
+            reply.header.rcode = RCODE.NXDOMAIN
+            _log("DOH_BLOCKED", f"Blocked public DoH resolver ({domain}) to enforce LAN DNS", "NXDOMAIN", "SYSTEM")
             return reply
 
         # 3. Non-public / non-inspectable query types (PTR, SRV, .local, .arpa, etc.)
@@ -342,6 +359,39 @@ class JagantaraDNSResolver(BaseResolver):
                 _log("BLOCKED", "Blocked via domain verdict", rcode, "BLOCKED")
                 return reply
 
+        # 8b. Inline First-Query ML Inspection (blocks brand-new gambling sites on Query #1!)
+        inline_handled = False
+        if inline_timeout > 0 and verdict_status in ("PENDING", "SCANNING"):
+            inline_res = self.inspector.inspect_with_wait(
+                domain, client_ip=client_ip, timeout=inline_timeout
+            )
+            inline_handled = True
+            if inline_res is not None:
+                res_status = str(inline_res.get("status") or "")
+                if res_status == "BLOCKED":
+                    self.reload_rules()
+                    conf_pct = float(inline_res.get("confidence", 0.0) or 0.0) * 100.0
+                    stage = inline_res.get("stage_used", "STAGE1_ML")
+                    reason_msg = (
+                        f"Autonomous First-Query Auto-Block [{stage}] ({conf_pct:.0f}%)"
+                    )
+                    if mode == "autonomous":
+                        reply, rcode = _build_blocked_reply(
+                            request,
+                            block_action=block_action,
+                            sinkhole_ip=sinkhole_ip,
+                            ttl=blocked_ttl,
+                        )
+                        _log("BLOCKED", reason_msg, rcode, "BLOCKED")
+                        return reply
+                    reply = self._forward_upstream(request, use_tcp=use_tcp)
+                    rcode = str(RCODE.get(reply.header.rcode, "NOERROR"))
+                    _log("MONITOR_WOULD_BLOCK", f"[Monitor] {reason_msg}", rcode, "BLOCKED")
+                    return reply
+                elif res_status in ("SAFE", "NON_WEB", "WHITELISTED"):
+                    verdict_status = res_status
+                    should_enqueue = False
+
         # 9. Forward to upstream DNS
         reply = self._forward_upstream(request, use_tcp=use_tcp)
         rcode = str(RCODE.get(reply.header.rcode, "NOERROR"))
@@ -386,8 +436,8 @@ class JagantaraDNSResolver(BaseResolver):
                 _log("MONITOR_WOULD_BLOCK", f"[Monitor] {reason}", rcode, "BLOCKED")
                 return reply
 
-        # 11. Enqueue async ML inspection & clamp TTL for unknown/scanning domains
-        if should_enqueue:
+        # 11. Enqueue async ML inspection (if not already started inline) & clamp TTL
+        if should_enqueue and not inline_handled:
             self.inspector.enqueue(domain, client_ip=client_ip)
 
         if verdict_status in ("PENDING", "SCANNING"):
@@ -527,4 +577,5 @@ class JagantaraDNSServer:
                 pass
             self._tcp_server = None
         self.inspector.stop()
+        self.storage.flush_logs(wait_timeout=0.0)
         LOGGER.info("[DNS] Jagantara DNS Guard stopped.")

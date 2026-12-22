@@ -143,7 +143,7 @@
     .b-MONITOR_WOULD_BLOCK { background: #FFF7ED; color: #9A3412; border: 1px solid #FED7AA; }
     .b-QUEUED, .b-PENDING, .b-SCANNING { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
     .b-CACHED_SAFE, .b-SAFE, .b-ALLOWLISTED, .b-WHITELISTED, .b-ALLOWED { background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
-    .b-NON_WEB, .b-DOH_CANARY { background: #F3F4F6; color: #4B5563; border: 1px solid #E5E7EB; }
+    .b-NON_WEB, .b-DOH_CANARY, .b-DOH_BLOCKED { background: #F3F4F6; color: #4B5563; border: 1px solid #E5E7EB; }
     .b-ALLOW { background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
     .b-BLOCK { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }
 
@@ -195,8 +195,8 @@
           <option value="monitor" {% if settings.mode == 'monitor' %}selected{% endif %}>Mode: Monitor-Only (Dry-Run)</option>
         </select>
         <select id="quick-action" title="Tipe Respons Blokir DNS">
+          <option value="zero_ip" {% if settings.block_action == 'zero_ip' %}selected{% endif %}>Blokir: 0.0.0.0 (Rekomendasi)</option>
           <option value="nxdomain" {% if settings.block_action == 'nxdomain' %}selected{% endif %}>Blokir: NXDOMAIN</option>
-          <option value="zero_ip" {% if settings.block_action == 'zero_ip' %}selected{% endif %}>Blokir: 0.0.0.0</option>
           <option value="sinkhole" {% if settings.block_action == 'sinkhole' %}selected{% endif %}>Blokir: Sinkhole Page</option>
         </select>
         <button id="btn-live-toggle" class="btn btn-success" onclick="toggleLive()">Live: ON (2s)</button>
@@ -250,6 +250,7 @@
               <option value="QUEUED">QUEUED (ML Scan)</option>
               <option value="CACHED_SAFE">CACHED_SAFE</option>
               <option value="ALLOWLISTED">ALLOWLISTED</option>
+              <option value="DOH_BLOCKED">DOH_BLOCKED</option>
               <option value="ALLOWED">ALLOWED</option>
             </select>
           </div>
@@ -387,8 +388,15 @@
           </div>
           <div class="setting-row">
             <div>
+              <strong>Inline First-Query ML Timeout (detik, 0 = Async saja)</strong>
+              <div class="setting-desc">Menahan query pertama domain baru hingga N detik agar ML langsung memblokir SEBELUM halaman terbuka.</div>
+            </div>
+            <input type="number" id="set-inline-timeout" step="0.5" min="0" max="8" value="{{ settings.inline_inspect_timeout }}" style="width:95px;" />
+          </div>
+          <div class="setting-row">
+            <div>
               <strong>Dynamic Short TTL Domain Baru (detik)</strong>
-              <div class="setting-desc">TTL respons pertama saat domain sedang di-scan ML agar blokir berlaku cepat.</div>
+              <div class="setting-desc">TTL respons pertama jika eskalasi Stage 2 / timeout agar blokir berlaku cepat.</div>
             </div>
             <input type="number" id="set-unknown-ttl" min="1" max="300" value="{{ settings.unknown_ttl }}" style="width:95px;" />
           </div>
@@ -409,9 +417,16 @@
           <div class="setting-row">
             <div>
               <strong>Blokir Canary DoH Browser</strong>
-              <div class="setting-desc">Balas NXDOMAIN ke <code>use-application-dns.net</code> agar Firefox memakai DNS lokal.</div>
+              <div class="setting-desc">Balas NXDOMAIN ke <code>use-application-dns.net</code> &amp; iCloud Private Relay.</div>
             </div>
             <input type="checkbox" id="set-canary" {% if settings.block_doh_canary %}checked{% endif %} />
+          </div>
+          <div class="setting-row">
+            <div>
+              <strong>Blokir Bypass Public DoH (Chrome / Edge / Android)</strong>
+              <div class="setting-desc">Memblokir <code>dns.google</code>, <code>cloudflare-dns.com</code>, dll. agar browser tidak menembus blokir lewat HTTPS.</div>
+            </div>
+            <input type="checkbox" id="set-doh-resolvers" {% if settings.block_doh_resolvers %}checked{% endif %} />
           </div>
           <div style="margin-top:14px;">
             <button class="btn btn-primary" onclick="saveSettings()">Simpan Pengaturan</button>
@@ -722,10 +737,12 @@ nslookup slotgacor88.xyz {{ sinkhole_ip }}</div>
         block_action: document.getElementById('quick-action').value,
         sinkhole_ip: document.getElementById('set-sinkhole-ip').value.trim(),
         ml_block_threshold: parseFloat(document.getElementById('set-threshold').value),
+        inline_inspect_timeout: parseFloat(document.getElementById('set-inline-timeout').value),
         unknown_ttl: parseInt(document.getElementById('set-unknown-ttl').value, 10),
         enable_visual_escalation: document.getElementById('set-visual').checked,
         strict_lexical_block: document.getElementById('set-strict').checked,
         block_doh_canary: document.getElementById('set-canary').checked,
+        block_doh_resolvers: document.getElementById('set-doh-resolvers').checked,
       };
       const res = await fetch('/api/dns/settings', {
         method: 'POST', headers: {'Content-Type': 'application/json'},

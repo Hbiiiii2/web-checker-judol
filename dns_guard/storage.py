@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import sqlite3
 import threading
 import time
@@ -152,12 +153,101 @@ class DNSGuardStorage:
         self.db_path = db_path
         self.max_traffic_logs = max_traffic_logs
         self._lock = threading.RLock()
+        self._flush_lock = threading.Lock()
         self._query_writes = 0
+        self._log_queue: queue.Queue[Optional[Tuple[Any, ...]]] = queue.Queue(maxsize=5000)
+        self._hit_queue: queue.Queue[str] = queue.Queue(maxsize=2000)
+        self._log_event = threading.Event()
+        self._log_stop = threading.Event()
+        self._log_thread: Optional[threading.Thread] = None
 
         parent = os.path.dirname(os.path.abspath(db_path))
         if parent:
             os.makedirs(parent, exist_ok=True)
         self._init_db()
+        self._start_log_writer()
+
+    def _start_log_writer(self) -> None:
+        self._log_stop.clear()
+        self._log_thread = threading.Thread(
+            target=self._log_writer_loop,
+            name="jagantara-db-log-writer",
+            daemon=True,
+        )
+        self._log_thread.start()
+
+    def _log_writer_loop(self) -> None:
+        while not self._log_stop.is_set():
+            self._log_event.wait(timeout=0.15)
+            self._log_event.clear()
+            self.flush_logs()
+
+    def flush_logs(self, wait_timeout: float = 0.0) -> None:
+        """Flush queued traffic logs and rule hit counts in a single fast transaction."""
+        with self._flush_lock:
+            batch: List[Tuple[Any, ...]] = []
+            hits: Dict[str, int] = {}
+
+            while len(batch) < 200:
+                try:
+                    item = self._log_queue.get_nowait()
+                    if item is not None:
+                        batch.append(item)
+                except queue.Empty:
+                    break
+
+            while True:
+                try:
+                    pat = self._hit_queue.get_nowait()
+                    if pat:
+                        hits[pat] = hits.get(pat, 0) + 1
+                except queue.Empty:
+                    break
+
+            if not batch and not hits:
+                return
+
+            with self._lock:
+                conn = self._connect()
+                try:
+                    if batch:
+                        conn.executemany(
+                            """
+                            INSERT INTO dns_queries
+                                (timestamp, client_ip, domain, apex_domain, qtype, action, reason, rcode, latency_ms, verdict_status)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            batch,
+                        )
+                        self._query_writes += len(batch)
+                        if self._query_writes >= 500 and self.max_traffic_logs > 0:
+                            self._query_writes = 0
+                            conn.execute(
+                                """
+                                DELETE FROM dns_queries
+                                WHERE id NOT IN (
+                                    SELECT id FROM dns_queries ORDER BY id DESC LIMIT ?
+                                )
+                                """,
+                                (self.max_traffic_logs,),
+                            )
+                    if hits:
+                        now = time.time()
+                        conn.executemany(
+                            "UPDATE domain_rules SET hit_count = hit_count + ?, updated_at = ? WHERE pattern = ?",
+                            [(cnt, now, pat) for pat, cnt in hits.items()],
+                        )
+                    conn.commit()
+                finally:
+                    conn.close()
+
+    def close(self) -> None:
+        self._log_stop.set()
+        self._log_event.set()
+        if self._log_thread is not None:
+            self._log_thread.join(timeout=2.0)
+            self._log_thread = None
+        self.flush_logs()
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
@@ -353,16 +443,11 @@ class DNSGuardStorage:
         pat = normalize_domain(pattern)
         if not pat:
             return
-        with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute(
-                    "UPDATE domain_rules SET hit_count = hit_count + 1, updated_at = ? WHERE pattern = ?",
-                    (time.time(), pat),
-                )
-                conn.commit()
-            finally:
-                conn.close()
+        try:
+            self._hit_queue.put_nowait(pat)
+            self._log_event.set()
+        except queue.Full:
+            pass
 
     def block_domain(
         self,
@@ -468,42 +553,23 @@ class DNSGuardStorage:
         d = normalize_domain(domain)
         apex = extract_registrable_domain(d) if d else ""
         now = time.time()
-        with self._lock:
-            conn = self._connect()
-            try:
-                conn.execute(
-                    """
-                    INSERT INTO dns_queries
-                        (timestamp, client_ip, domain, apex_domain, qtype, action, reason, rcode, latency_ms, verdict_status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        now,
-                        client_ip or "unknown",
-                        d or domain,
-                        apex,
-                        qtype,
-                        action,
-                        reason[:240],
-                        rcode,
-                        round(float(latency_ms), 2),
-                        verdict_status,
-                    ),
-                )
-                self._query_writes += 1
-                if self._query_writes % 500 == 0 and self.max_traffic_logs > 0:
-                    conn.execute(
-                        """
-                        DELETE FROM dns_queries
-                        WHERE id NOT IN (
-                            SELECT id FROM dns_queries ORDER BY id DESC LIMIT ?
-                        )
-                        """,
-                        (self.max_traffic_logs,),
-                    )
-                conn.commit()
-            finally:
-                conn.close()
+        row = (
+            now,
+            client_ip or "unknown",
+            d or domain,
+            apex,
+            qtype,
+            action,
+            reason[:240],
+            rcode,
+            round(float(latency_ms), 2),
+            verdict_status,
+        )
+        try:
+            self._log_queue.put_nowait(row)
+            self._log_event.set()
+        except queue.Full:
+            pass
 
     # ------------------------------------------------------------------
     # Domain Verdicts & Inspection Queue Deduplication
@@ -695,6 +761,7 @@ class DNSGuardStorage:
         client_ip: str = "",
         since_id: int = 0,
     ) -> List[Dict[str, Any]]:
+        self.flush_logs(wait_timeout=0.0)
         clauses = ["1=1"]
         params: List[Any] = []
         if since_id > 0:
@@ -789,6 +856,7 @@ class DNSGuardStorage:
             conn.close()
 
     def get_stats(self) -> Dict[str, Any]:
+        self.flush_logs(wait_timeout=0.0)
         now = time.time()
         day_ago = now - 86400
         conn = self._connect()

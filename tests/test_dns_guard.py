@@ -48,6 +48,10 @@ class TestAllowlistAndScoping(unittest.TestCase):
         # Shared hosting subdomain -> block ONLY that tenant, never the platform root
         self.assertEqual(compute_block_scope("dewaslot.blogspot.com"), ("dewaslot.blogspot.com", True))
         self.assertEqual(compute_block_scope("promo.badtenant.pages.dev"), ("badtenant.pages.dev", True))
+        self.assertEqual(
+            compute_block_scope("clickbet88-promo-popup.lovable.app"),
+            ("clickbet88-promo-popup.lovable.app", True),
+        )
         self.assertEqual(compute_block_scope("pages.dev"), ("pages.dev", False))
 
     def test_builtin_safe_and_known_adnets(self):
@@ -72,13 +76,15 @@ class TestDNSGuardEndToEnd(unittest.TestCase):
             listen_port=0,  # ephemeral port
             db_path=self.db_path,
             mode="autonomous",
-            block_action="nxdomain",
+            block_action="zero_ip",
             sinkhole_ip="192.168.1.100",
+            inline_inspect_timeout=3.5,
             unknown_ttl=10,
             blocked_ttl=60,
             worker_threads=2,
             rules_reload_interval=0.1,
             enable_visual_escalation=True,
+            block_doh_resolvers=True,
         )
         self.storage = DNSGuardStorage(self.db_path)
 
@@ -179,6 +185,7 @@ class TestDNSGuardEndToEnd(unittest.TestCase):
 
     def tearDown(self):
         self.server.stop()
+        self.storage.close()
         self.tmpdir.cleanup()
 
     def _wait_verdict(self, domain: str, expected_statuses: set, timeout: float = 8.0):
@@ -190,7 +197,7 @@ class TestDNSGuardEndToEnd(unittest.TestCase):
             time.sleep(0.1)
         return self.storage.get_verdict(domain)
 
-    def test_01_builtin_safe_and_doh_canary(self):
+    def test_01_builtin_safe_and_doh_blocking(self):
         # Built-in safe domain resolves with full upstream TTL (300) and is logged as ALLOWLISTED
         resp = _query_udp("127.0.0.1", self.server.bound_port, "www.detik.com")
         self.assertEqual(resp.header.rcode, RCODE.NOERROR)
@@ -200,36 +207,44 @@ class TestDNSGuardEndToEnd(unittest.TestCase):
         canary = _query_udp("127.0.0.1", self.server.bound_port, "use-application-dns.net")
         self.assertEqual(canary.header.rcode, RCODE.NXDOMAIN)
 
+        # Public DoH resolver bootstrap domains return NXDOMAIN to prevent Chrome/Edge bypass
+        doh_google = _query_udp("127.0.0.1", self.server.bound_port, "dns.google")
+        self.assertEqual(doh_google.header.rcode, RCODE.NXDOMAIN)
+        doh_cf = _query_udp("127.0.0.1", self.server.bound_port, "cloudflare-dns.com")
+        self.assertEqual(doh_cf.header.rcode, RCODE.NXDOMAIN)
+
     def test_02_instant_fast_path_adnetwork_block(self):
-        # Known gambling ad-network is blocked immediately on the VERY FIRST query
+        # Known gambling ad-network is blocked immediately on the VERY FIRST query (0.0.0.0)
         resp = _query_udp("127.0.0.1", self.server.bound_port, "cdn.adsterra.com")
-        self.assertEqual(resp.header.rcode, RCODE.NXDOMAIN)
+        self.assertEqual(resp.header.rcode, RCODE.NOERROR)
+        self.assertEqual(str(resp.rr[0].rdata), "0.0.0.0")
 
         rules = self.storage.load_rule_snapshot()
         self.assertIsNotNone(rules.is_blocked("sub.adsterra.com"))
 
-    def test_03_autonomous_ml_async_detection_short_ttl_and_wildcard_block(self):
-        # Query #1: unknown domain resolves with dynamic short TTL <= 10s while queued for ML
+    def test_03_autonomous_first_query_inline_ml_block_and_wildcard(self):
+        # Query #1: brand-new unseen gambling domain is inspected INLINE and BLOCKED ON QUERY #1!
         resp1 = _query_udp("127.0.0.1", self.server.bound_port, "promo.mystery-jackpot-demo.xyz")
         self.assertEqual(resp1.header.rcode, RCODE.NOERROR)
-        self.assertLessEqual(resp1.rr[0].ttl, 10)
+        self.assertEqual(str(resp1.rr[0].rdata), "0.0.0.0")
 
-        # Wait for real ML model in background worker to classify & auto-block
         verdict = self._wait_verdict("promo.mystery-jackpot-demo.xyz", {"BLOCKED"})
         self.assertIsNotNone(verdict)
         self.assertEqual(verdict["status"], "BLOCKED")
         self.assertEqual(verdict["ml_label"], "judol")
 
-        # Query #2: queried domain is now blocked automatically (NXDOMAIN)
-        resp2 = _query_udp("127.0.0.1", self.server.bound_port, "promo.mystery-jackpot-demo.xyz")
-        self.assertEqual(resp2.header.rcode, RCODE.NXDOMAIN)
+        # Query #2: sibling subdomain on same apex is ALSO blocked automatically (wildcard)
+        resp2 = _query_udp("127.0.0.1", self.server.bound_port, "login.mystery-jackpot-demo.xyz")
+        self.assertEqual(str(resp2.rr[0].rdata), "0.0.0.0")
 
-        # Query #3: sibling subdomain on same apex is ALSO blocked automatically (wildcard)
-        resp3 = _query_udp("127.0.0.1", self.server.bound_port, "login.mystery-jackpot-demo.xyz")
-        self.assertEqual(resp3.header.rcode, RCODE.NXDOMAIN)
+        # Query #3: redirect destination domain captured during scrape is ALSO blocked!
+        resp3 = _query_udp("127.0.0.1", self.server.bound_port, "redirect-bandar-demo.vip")
+        self.assertEqual(str(resp3.rr[0].rdata), "0.0.0.0")
 
-        # Query #4: redirect destination domain captured during scrape is ALSO blocked!
-        resp4 = _query_udp("127.0.0.1", self.server.bound_port, "redirect-bandar-demo.vip")
+        # Switch block_action to nxdomain -> returns NXDOMAIN
+        self.storage.update_settings({"block_action": "nxdomain"})
+        self.server.resolver.reload_rules()
+        resp4 = _query_udp("127.0.0.1", self.server.bound_port, "promo.mystery-jackpot-demo.xyz")
         self.assertEqual(resp4.header.rcode, RCODE.NXDOMAIN)
 
         # Switch block_action to sinkhole -> returns configured sinkhole IP
@@ -249,15 +264,17 @@ class TestDNSGuardEndToEnd(unittest.TestCase):
         self.assertEqual(recent[0]["action"], "MONITOR_WOULD_BLOCK")
 
         # Restore autonomous mode & manually unblock + whitelist -> immediately resolves again
-        self.storage.update_settings({"mode": "autonomous", "block_action": "nxdomain"})
+        self.storage.update_settings({"mode": "autonomous", "block_action": "zero_ip"})
         self.storage.unblock_domain("promo.mystery-jackpot-demo.xyz", add_to_allowlist=True)
         self.server.resolver.reload_rules()
         resp7 = _query_udp("127.0.0.1", self.server.bound_port, "promo.mystery-jackpot-demo.xyz")
         self.assertEqual(resp7.header.rcode, RCODE.NOERROR)
+        self.assertEqual(str(resp7.rr[0].rdata), "93.184.216.34")
 
     def test_04_safe_domain_cached_and_not_blocked(self):
         resp1 = _query_udp("127.0.0.1", self.server.bound_port, "clean-hobby-blog.org")
         self.assertEqual(resp1.header.rcode, RCODE.NOERROR)
+        self.assertEqual(str(resp1.rr[0].rdata), "93.184.216.34")
 
         verdict = self._wait_verdict("clean-hobby-blog.org", {"SAFE"})
         self.assertIsNotNone(verdict)
@@ -269,7 +286,11 @@ class TestDNSGuardEndToEnd(unittest.TestCase):
         self.assertEqual(resp2.rr[0].ttl, 300)
 
     def test_05_stage2_visual_escalation_blocks_grayzone_banner_site(self):
-        _query_udp("127.0.0.1", self.server.bound_port, "grayzone-banner-demo.xyz")
+        # Gray-zone site releases inline waiter quickly with short TTL while Stage 2 runs async
+        resp1 = _query_udp("127.0.0.1", self.server.bound_port, "grayzone-banner-demo.xyz")
+        self.assertEqual(resp1.header.rcode, RCODE.NOERROR)
+        self.assertLessEqual(resp1.rr[0].ttl, 10)
+
         verdict = self._wait_verdict("grayzone-banner-demo.xyz", {"BLOCKED"})
         self.assertIsNotNone(verdict)
         self.assertEqual(verdict["status"], "BLOCKED")
@@ -277,13 +298,14 @@ class TestDNSGuardEndToEnd(unittest.TestCase):
         self.assertTrue(verdict["visual_detected"])
         self.assertTrue(any("grayzone-banner-demo.xyz" in u for u in self.visual_calls))
 
-        # Immediately blocked on next query
-        resp = _query_udp("127.0.0.1", self.server.bound_port, "grayzone-banner-demo.xyz")
-        self.assertEqual(resp.header.rcode, RCODE.NXDOMAIN)
+        # Immediately blocked on next query (0.0.0.0)
+        resp2 = _query_udp("127.0.0.1", self.server.bound_port, "grayzone-banner-demo.xyz")
+        self.assertEqual(str(resp2.rr[0].rdata), "0.0.0.0")
 
     def test_06_cname_cloaking_blocked(self):
         resp = _query_udp("127.0.0.1", self.server.bound_port, "cloaked-promo.example.net")
-        self.assertEqual(resp.header.rcode, RCODE.NXDOMAIN)
+        self.assertEqual(resp.header.rcode, RCODE.NOERROR)
+        self.assertEqual(str(resp.rr[0].rdata), "0.0.0.0")
         rules = self.storage.load_rule_snapshot()
         self.assertIsNotNone(rules.is_blocked("cloaked-promo.example.net"))
 
@@ -304,6 +326,7 @@ class TestFlaskDNSGuardEndpoints(unittest.TestCase):
         self.flask_app_mod = flask_app_mod
 
     def tearDown(self):
+        self.flask_app_mod.dns_guard_storage.close()
         self.flask_app_mod.dns_guard_storage = self.orig_storage
         self.tmpdir.cleanup()
 

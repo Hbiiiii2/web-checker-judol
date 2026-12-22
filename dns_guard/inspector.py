@@ -113,6 +113,8 @@ class DomainInspector:
         )
         self._in_queue: Set[str] = set()
         self._active_inspections: Set[str] = set()
+        self._completion_events: Dict[str, threading.Event] = {}
+        self._recent_results: Dict[str, Dict[str, Any]] = {}
         self._state_lock = threading.Lock()
         self._stop_event = threading.Event()
         self._workers: List[threading.Thread] = []
@@ -218,10 +220,72 @@ class DomainInspector:
             try:
                 self._queue.put_nowait((d, client_ip or "unknown", force_visual))
                 self._in_queue.add(d)
+                if d not in self._completion_events:
+                    self._completion_events[d] = threading.Event()
                 return True
             except queue.Full:
                 LOGGER.warning("[Inspector] Queue full (%d); dropping %s", self.config.queue_max_size, d)
                 return False
+
+    def inspect_with_wait(
+        self, domain: str, client_ip: str = "", timeout: float = 3.5
+    ) -> Optional[Dict[str, Any]]:
+        """Coalesce concurrent queries for *domain* and wait up to *timeout*s for Stage 1 ML.
+
+        If Stage 1 completes within *timeout* seconds, returns the verdict dict immediately
+        so the DNS server can block gambling domains on the VERY FIRST query.
+        If it exceeds *timeout* (or escalates to Stage 2 visual), returns None / SCANNING
+        while the background worker finishes asynchronously.
+        """
+        d = normalize_domain(domain)
+        if not d or not is_valid_public_domain(d):
+            return None
+
+        event: Optional[threading.Event] = None
+        with self._state_lock:
+            existing_event = self._completion_events.get(d)
+            if existing_event is not None:
+                event = existing_event
+            elif d in self._recent_results:
+                res = self._recent_results[d]
+                if (time.time() - float(res.get("_ts", 0))) < 15.0:
+                    return res
+
+            if event is None:
+                event = threading.Event()
+                self._completion_events[d] = event
+                if d not in self._in_queue and d not in self._active_inspections:
+                    try:
+                        self._queue.put_nowait((d, client_ip or "unknown", False))
+                        self._in_queue.add(d)
+                    except queue.Full:
+                        self._completion_events.pop(d, None)
+                        return None
+
+        if timeout <= 0:
+            return None
+
+        finished = event.wait(timeout=timeout)
+        if not finished:
+            return None
+        with self._state_lock:
+            return self._recent_results.get(d)
+
+    def _signal_inline_result(self, domain: str, result: Dict[str, Any]) -> None:
+        result_copy = dict(result)
+        result_copy["_ts"] = time.time()
+        with self._state_lock:
+            self._recent_results[domain] = result_copy
+            # Keep bounded cache size
+            if len(self._recent_results) > 500:
+                oldest = sorted(
+                    self._recent_results.items(), key=lambda kv: kv[1].get("_ts", 0)
+                )[:100]
+                for k, _ in oldest:
+                    self._recent_results.pop(k, None)
+            ev = self._completion_events.get(domain)
+            if ev is not None:
+                ev.set()
 
     def _worker_loop(self) -> None:
         while not self._stop_event.is_set():
@@ -234,13 +298,18 @@ class DomainInspector:
                 self._queue.task_done()
                 continue
 
+            result: Dict[str, Any] = {"domain": domain, "status": "ERROR"}
             try:
-                self.inspect_domain(domain, client_ip=client_ip, force_visual=force_visual)
+                result = self.inspect_domain(
+                    domain, client_ip=client_ip, force_visual=force_visual
+                )
             except Exception as exc:
                 LOGGER.exception("[Inspector] Error inspecting %s: %s", domain, exc)
             finally:
+                self._signal_inline_result(domain, result)
                 with self._state_lock:
                     self._in_queue.discard(domain)
+                    self._completion_events.pop(domain, None)
                 self._queue.task_done()
 
     # ------------------------------------------------------------------
@@ -259,13 +328,15 @@ class DomainInspector:
 
     def _probe_http(self, domain: str, timeout: int) -> Tuple[str, Dict[str, Any]]:
         """Probe HTTPS first, falling back to HTTP if HTTPS is unreachable."""
+        https_timeout = max(2, min(timeout, 3))
         https_url = f"https://{domain}"
-        scraped = self._scrape_fn(https_url, timeout=timeout, verbose=False)
+        scraped = self._scrape_fn(https_url, timeout=https_timeout, verbose=False)
         if scraped.get("reachable"):
             return https_url, scraped
 
+        http_timeout = max(2, min(timeout, 2))
         http_url = f"http://{domain}"
-        scraped_http = self._scrape_fn(http_url, timeout=timeout, verbose=False)
+        scraped_http = self._scrape_fn(http_url, timeout=http_timeout, verbose=False)
         if scraped_http.get("reachable"):
             return http_url, scraped_http
         return https_url, scraped
@@ -451,6 +522,12 @@ class DomainInspector:
 
             if should_run_visual:
                 stage_used = "STAGE2_VISUAL"
+                # Release any inline DNS waiter immediately so the browser doesn't stall
+                # waiting for Playwright/Roboflow while Stage 2 runs asynchronously.
+                if not force_visual:
+                    self._signal_inline_result(
+                        d, {"domain": d, "status": "SCANNING", "stage_used": "STAGE2_VISUAL"}
+                    )
                 LOGGER.info(
                     "[Inspector] Escalating %s to Stage 2 Visual/OCR (stage1 prob=%.2f)",
                     d,
