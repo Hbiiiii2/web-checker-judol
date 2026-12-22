@@ -23,6 +23,7 @@ from dns_guard.allowlist import (
     is_known_judol_ad_network,
     is_valid_public_domain,
     normalize_domain,
+    should_inline_inspect,
 )
 from dns_guard.config import DNSGuardConfig
 from dns_guard.inspector import DomainInspector
@@ -359,9 +360,16 @@ class JagantaraDNSResolver(BaseResolver):
                 _log("BLOCKED", "Blocked via domain verdict", rcode, "BLOCKED")
                 return reply
 
-        # 8b. Inline First-Query ML Inspection (blocks brand-new gambling sites on Query #1!)
+        # 8b. Tier A Smart Inline First-Query ML Inspection:
+        # Hold Query #1 ONLY for rule-flagged suspicious domains (risky TLDs, gambling tokens,
+        # suspicious shared-hosting pages) so gambling sites are blocked BEFORE loading, while
+        # normal productive sites & CSS/CDN assets resolve immediately (<15ms) via Tier B async!
         inline_handled = False
-        if inline_timeout > 0 and verdict_status in ("PENDING", "SCANNING"):
+        if (
+            inline_timeout > 0
+            and verdict_status in ("PENDING", "SCANNING")
+            and should_inline_inspect(domain)
+        ):
             inline_res = self.inspector.inspect_with_wait(
                 domain, client_ip=client_ip, timeout=inline_timeout
             )

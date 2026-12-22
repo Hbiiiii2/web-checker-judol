@@ -12,11 +12,13 @@ from dnslib import A, CNAME, QTYPE, RCODE, RR, DNSRecord
 from dns_guard.allowlist import (
     compute_block_scope,
     extract_registrable_domain,
+    is_asset_or_infra_subdomain,
     is_builtin_safe,
     is_doh_canary,
     is_known_judol_ad_network,
     is_valid_public_domain,
     normalize_domain,
+    should_inline_inspect,
 )
 from dns_guard.config import DNSGuardConfig
 from dns_guard.dns_server import JagantaraDNSServer
@@ -63,6 +65,21 @@ class TestAllowlistAndScoping(unittest.TestCase):
         self.assertFalse(is_builtin_safe("slotgacor.sites.google.com"))
         self.assertTrue(is_known_judol_ad_network("cdn.adsterra.com"))
         self.assertTrue(is_doh_canary("use-application-dns.net"))
+
+    def test_rule_based_inline_prefilter_and_asset_protection(self):
+        # Suspicious gambling domains trigger Tier A inline first-query ML blocking
+        self.assertTrue(should_inline_inspect("cb88strong01.xyz"))
+        self.assertTrue(should_inline_inspect("clickbet88-promo-popup.lovable.app"))
+        self.assertTrue(should_inline_inspect("slotgacor-maxwin.com"))
+        self.assertTrue(should_inline_inspect("promo.mystery-jackpot-demo.xyz"))
+
+        # Productive news/work domains & CSS/image CDN subdomains NEVER stall inline
+        self.assertTrue(is_asset_or_infra_subdomain("akcdn.news-daerah.id"))
+        self.assertTrue(is_asset_or_infra_subdomain("static2.portal-berita.com"))
+        self.assertFalse(should_inline_inspect("akcdn.news-daerah.id"))
+        self.assertFalse(should_inline_inspect("static2.portal-berita.com"))
+        self.assertFalse(should_inline_inspect("portal-berita-daerah.id"))
+        self.assertTrue(is_builtin_safe("cdn.detik.net.id"))
 
 
 class TestDNSGuardEndToEnd(unittest.TestCase):
@@ -116,6 +133,47 @@ class TestDNSGuardEndToEnd(unittest.TestCase):
                 "reachable": True,
                 "status_code": 200,
                 "text_length": 40,  # sparse SPA -> triggers Stage 2 escalation
+            },
+            "https://akcdn.unknown-news-portal.id": {
+                "title": "",
+                "meta_description": "",
+                "triggered_signals": "",
+                "final_url": "https://akcdn.unknown-news-portal.id/",
+                "reachable": True,
+                "is_html": True,
+                "status_code": 200,
+                "text_length": 0,  # empty CDN root that previously caused ML false positive
+            },
+            "https://static.unknown-news-portal.id": {
+                "title": "",
+                "meta_description": "",
+                "triggered_signals": "",
+                "final_url": "https://static.unknown-news-portal.id/",
+                "reachable": True,
+                "is_html": False,
+                "content_type": "text/css; charset=utf-8",
+                "status_code": 200,
+                "text_length": 0,
+            },
+            "https://tracker.unknown-news-portal.id": {
+                "title": "Enterprise Advertising Solutions",
+                "meta_description": "Google Marketing Platform",
+                "triggered_signals": "",
+                "final_url": "https://marketingplatform.google.com/about/enterprise/",
+                "reachable": True,
+                "is_html": True,
+                "status_code": 200,
+                "text_length": 900,
+            },
+            "https://tokobunga-defaced.com": {
+                "title": "Situs Slot Gacor Maxwin Zeus Deposit Dana",
+                "meta_description": "Agen slot gacor pragmatic jackpot wd cepat",
+                "triggered_signals": "banner_link_matches: slot gacor maxwin deposit withdraw",
+                "final_url": "https://tokobunga-defaced.com/",
+                "reachable": True,
+                "is_html": True,
+                "status_code": 200,
+                "text_length": 1200,
             },
         }
 
@@ -308,6 +366,50 @@ class TestDNSGuardEndToEnd(unittest.TestCase):
         self.assertEqual(str(resp.rr[0].rdata), "0.0.0.0")
         rules = self.storage.load_rule_snapshot()
         self.assertIsNotNone(rules.is_blocked("cloaked-promo.example.net"))
+
+    def test_07_news_cdn_css_and_safe_redirect_never_false_positive_blocked(self):
+        # 1. Empty CDN root (like akcdn.detik.net.id before allowlist) -> NON_WEB, NOT blocked!
+        r1 = _query_udp("127.0.0.1", self.server.bound_port, "akcdn.unknown-news-portal.id")
+        self.assertEqual(r1.header.rcode, RCODE.NOERROR)
+        self.assertEqual(str(r1.rr[0].rdata), "93.184.216.34")
+        v1 = self._wait_verdict("akcdn.unknown-news-portal.id", {"NON_WEB", "SAFE"})
+        self.assertIsNotNone(v1)
+        self.assertNotEqual(v1["status"], "BLOCKED")
+
+        # 2. Non-HTML CSS asset host -> NON_WEB, NOT blocked!
+        r2 = _query_udp("127.0.0.1", self.server.bound_port, "static.unknown-news-portal.id")
+        self.assertEqual(str(r2.rr[0].rdata), "93.184.216.34")
+        v2 = self._wait_verdict("static.unknown-news-portal.id", {"NON_WEB", "SAFE"})
+        self.assertIsNotNone(v2)
+        self.assertEqual(v2["status"], "NON_WEB")
+
+        # 3. Redirect to built-in safe domain (marketingplatform.google.com) -> SAFE, NOT blocked!
+        r3 = _query_udp("127.0.0.1", self.server.bound_port, "tracker.unknown-news-portal.id")
+        self.assertEqual(str(r3.rr[0].rdata), "93.184.216.34")
+        v3 = self._wait_verdict("tracker.unknown-news-portal.id", {"SAFE"})
+        self.assertIsNotNone(v3)
+        self.assertEqual(v3["status"], "SAFE")
+
+        # Verify none of those created any BLOCK rules
+        rules = self.storage.load_rule_snapshot()
+        self.assertIsNone(rules.is_blocked("akcdn.unknown-news-portal.id"))
+        self.assertIsNone(rules.is_blocked("static.unknown-news-portal.id"))
+        self.assertIsNone(rules.is_blocked("tracker.unknown-news-portal.id"))
+
+    def test_08_disguised_gambling_on_normal_domain_caught_autonomously_tier_b(self):
+        # Normal-looking .com domain (Tier B) does not lag Query #1,
+        # yet background ML still catches real gambling HTML and auto-blocks!
+        r1 = _query_udp("127.0.0.1", self.server.bound_port, "tokobunga-defaced.com")
+        self.assertEqual(r1.header.rcode, RCODE.NOERROR)
+        self.assertLessEqual(r1.rr[0].ttl, 10)
+
+        v = self._wait_verdict("tokobunga-defaced.com", {"BLOCKED"})
+        self.assertIsNotNone(v)
+        self.assertEqual(v["status"], "BLOCKED")
+
+        # Next query is automatically blocked!
+        r2 = _query_udp("127.0.0.1", self.server.bound_port, "tokobunga-defaced.com")
+        self.assertEqual(str(r2.rr[0].rdata), "0.0.0.0")
 
 
 class TestFlaskDNSGuardEndpoints(unittest.TestCase):

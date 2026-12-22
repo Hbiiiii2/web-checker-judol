@@ -168,6 +168,8 @@ def auto_scrape(url: str, timeout: int = 6, verbose: bool = True) -> dict:
         "reachable": False,
         "status_code": 0,
         "text_length": 0,
+        "content_type": "",
+        "is_html": False,
     }
     signals = []
 
@@ -181,8 +183,15 @@ def auto_scrape(url: str, timeout: int = 6, verbose: bool = True) -> dict:
         resp = requests.get(url, headers=SCRAPER_HEADERS, timeout=timeout, allow_redirects=True)
         result["status_code"] = resp.status_code
         result["final_url"] = resp.url or url
+        ctype = (resp.headers.get("Content-Type") or "").lower()
+        result["content_type"] = ctype
         resp.raise_for_status()
         result["reachable"] = True
+        is_html = (not ctype) or ("text/html" in ctype) or ("application/xhtml" in ctype)
+        result["is_html"] = is_html
+        if not is_html:
+            result["triggered_signals"] = " ".join(signals).strip()
+            return result
         soup = BeautifulSoup(resp.text, "html.parser")
 
         title_tag = soup.find("title")

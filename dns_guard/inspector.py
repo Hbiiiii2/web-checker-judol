@@ -13,10 +13,12 @@ from urllib.parse import urlparse
 import predict
 from dns_guard.allowlist import (
     extract_registrable_domain,
+    is_asset_or_infra_subdomain,
     is_builtin_safe,
     is_known_judol_ad_network,
     is_valid_public_domain,
     normalize_domain,
+    should_inline_inspect,
 )
 from dns_guard.config import DNSGuardConfig
 from dns_guard.storage import DNSGuardStorage
@@ -75,6 +77,37 @@ def _summarize_indicators(features: Dict[str, Any], visual_res: Dict[str, Any]) 
         if ocr_kws:
             indicators.append("OCR banner: " + ", ".join(ocr_kws[:6]))
     return indicators
+
+
+def _has_concrete_gambling_evidence(
+    domain: str, features: Dict[str, Any], visual_detected: bool = False
+) -> bool:
+    """Rule-based guardrail: prevent ML false positives on empty CDNs, CSS hosts,
+    analytics pixels, and normal productive sites that contain ZERO gambling evidence.
+    """
+    if visual_detected:
+        return True
+    if not isinstance(features, dict):
+        return False
+
+    hits = int(features.get("judol_hits_total", 0) or 0)
+    has_adnet = bool(features.get("ad_networks_found"))
+    has_piracy = bool(features.get("piracy_found"))
+    is_raw_ip = bool(features.get("is_raw_ip"))
+    suspicious_tld = bool(features.get("is_suspicious_tld"))
+    suspicious_sub = float(features.get("suspicious_subdomain_score", 0.0) or 0.0) > 0.0
+
+    # Extra strict protection for static CDN/asset/pixel subdomains (e.g. cdn.*, akcdn.*, static.*)
+    if is_asset_or_infra_subdomain(domain):
+        return has_adnet or has_piracy or hits >= 2
+
+    if has_adnet or has_piracy or is_raw_ip:
+        return True
+    if hits >= 2:
+        return True
+    if hits >= 1 and (suspicious_tld or suspicious_sub or should_inline_inspect(domain)):
+        return True
+    return False
 
 
 class DomainInspector:
@@ -416,11 +449,50 @@ class DomainInspector:
             # ── STAGE 1: HTTP Scrape + ML Text/Numeric Classifier ──
             target_url, scraped = self._probe_http(d, timeout=self.config.scrape_timeout)
             reachable = bool(scraped.get("reachable", False))
+            is_html = bool(scraped.get("is_html", True))
             final_url = str(scraped.get("final_url") or target_url)
             title = str(scraped.get("title") or "")
             meta_desc = str(scraped.get("meta_description") or "")
             signals = str(scraped.get("triggered_signals") or "")
             text_len = int(scraped.get("text_length") or 0)
+            final_host = normalize_domain(urlparse(final_url).netloc)
+
+            # Guardrail 1: If domain redirects to a built-in safe or manually allowlisted site
+            # (e.g. ad.doubleclick.net -> marketingplatform.google.com), immediately mark SAFE.
+            if reachable and final_host and (
+                is_builtin_safe(final_host) or rules.is_allowed(final_host)
+            ):
+                self.storage.save_verdict(
+                    domain=d,
+                    status="SAFE",
+                    ml_label="safe",
+                    confidence=0.99,
+                    risk_score=1,
+                    stage_used="RULE_GUARD",
+                    title=title,
+                    final_url=final_url,
+                    client_ip=client_ip,
+                    ttl_seconds=self.config.safe_cache_hours * 3600,
+                    notes=f"Redirects to trusted safe host ({final_host})",
+                )
+                return {"domain": d, "status": "SAFE", "stage_used": "RULE_GUARD"}
+
+            # Guardrail 2: Non-HTML endpoints (CSS, JS, images, JSON APIs, fonts) are static
+            # assets — never classify them with an HTML text ML model.
+            if reachable and not is_html and not force_visual:
+                self.storage.save_verdict(
+                    domain=d,
+                    status="NON_WEB",
+                    ml_label="safe",
+                    confidence=0.98,
+                    risk_score=2,
+                    stage_used="RULE_GUARD",
+                    final_url=final_url,
+                    client_ip=client_ip,
+                    ttl_seconds=self.config.safe_cache_hours * 3600,
+                    notes=f"Non-HTML static/API endpoint ({scraped.get('content_type', '')})",
+                )
+                return {"domain": d, "status": "NON_WEB", "stage_used": "RULE_GUARD"}
 
             ml_res = self._run_ml_prediction(
                 url=final_url if reachable else target_url,
@@ -436,9 +508,37 @@ class DomainInspector:
             features = ml_res.get("features") or {}
             judol_prob = _extract_judol_prob(probs, label, confidence)
 
-            # Check if final_url redirected onto an already-blocked domain
-            final_host = normalize_domain(urlparse(final_url).netloc)
-            redirect_blocked = bool(final_host and rules.is_blocked(final_host))
+            # Check if final_url actually redirected cross-domain onto an already-blocked domain
+            redirect_blocked = bool(
+                final_host and final_host != d and rules.is_blocked(final_host)
+            )
+            has_evidence = _has_concrete_gambling_evidence(d, features, visual_detected=False)
+
+            # Guardrail 3: Empty 200 OK CDN/pixel root (no title, no meta, <60 chars text,
+            # zero gambling evidence, not suspicious domain) -> NON_WEB, never false-positive block!
+            if (
+                reachable
+                and not force_visual
+                and not redirect_blocked
+                and not has_evidence
+                and not title
+                and not meta_desc
+                and text_len < 60
+                and not should_inline_inspect(d)
+            ):
+                self.storage.save_verdict(
+                    domain=d,
+                    status="NON_WEB",
+                    ml_label="safe",
+                    confidence=0.95,
+                    risk_score=5,
+                    stage_used="RULE_GUARD",
+                    final_url=final_url,
+                    client_ip=client_ip,
+                    ttl_seconds=self.config.safe_cache_hours * 3600,
+                    notes="Empty CDN/pixel/asset endpoint with zero gambling indicators",
+                )
+                return {"domain": d, "status": "NON_WEB", "stage_used": "RULE_GUARD"}
 
             # Unreachable / non-web host safeguard
             if not reachable and not redirect_blocked and not force_visual:
@@ -487,8 +587,13 @@ class DomainInspector:
                     notes=f"Redirects to blocked gambling domain ({final_host})",
                 )
 
-            # Stage 1 High-Confidence JUDOL
-            if label in ("judol", "malicious") and judol_prob >= block_threshold and not force_visual:
+            # Stage 1 High-Confidence JUDOL — gated by concrete gambling evidence!
+            if (
+                label in ("judol", "malicious")
+                and judol_prob >= block_threshold
+                and has_evidence
+                and not force_visual
+            ):
                 return self._finalize_block(
                     domain=d,
                     final_host=final_host,
@@ -499,20 +604,38 @@ class DomainInspector:
                     title=title,
                     features=features,
                     visual_res={},
-                    notes="High-confidence Stage 1 ML gambling detection",
+                    notes="High-confidence Stage 1 ML + gambling evidence detection",
                 )
 
             # Determine if we should escalate to Stage 2 (Visual Roboflow + OCR)
+            # Only escalate genuinely suspicious or gray-zone pages (never static CDNs/assets).
             sparse_suspicious = (
                 reachable
                 and text_len < 120
+                and not is_asset_or_infra_subdomain(d)
                 and (
                     bool(features.get("is_suspicious_tld"))
                     or int(features.get("judol_hits_total", 0) or 0) > 0
                     or bool(features.get("ad_networks_found"))
+                    or should_inline_inspect(d)
                 )
             )
-            in_gray_zone = (escalate_low <= judol_prob < block_threshold) or sparse_suspicious
+            ml_high_without_evidence = (
+                label in ("judol", "malicious")
+                and judol_prob >= block_threshold
+                and not has_evidence
+                and should_inline_inspect(d)
+                and not is_asset_or_infra_subdomain(d)
+            )
+            in_gray_zone = (
+                (
+                    escalate_low <= judol_prob < block_threshold
+                    and (has_evidence or should_inline_inspect(d))
+                    and not is_asset_or_infra_subdomain(d)
+                )
+                or sparse_suspicious
+                or ml_high_without_evidence
+            )
             should_run_visual = (force_visual or (allow_visual and in_gray_zone)) and (
                 self._visual_fn is not None
             )
@@ -558,8 +681,15 @@ class DomainInspector:
                 or (visual_res.get("roboflow") or {}).get("gambling_detected")
                 or (visual_res.get("ocr") or {}).get("has_judol")
             )
+            final_evidence = _has_concrete_gambling_evidence(
+                d, features, visual_detected=visual_detected
+            )
 
-            if visual_detected or (label in ("judol", "malicious") and judol_prob >= block_threshold):
+            if visual_detected or (
+                label in ("judol", "malicious")
+                and judol_prob >= block_threshold
+                and final_evidence
+            ):
                 return self._finalize_block(
                     domain=d,
                     final_host=final_host,
@@ -573,19 +703,20 @@ class DomainInspector:
                     notes=(
                         "Detected via Stage 2 Visual/OCR multimodal fusion"
                         if visual_detected
-                        else "Confirmed gambling site by ML classifier"
+                        else "Confirmed gambling site by ML classifier + evidence"
                     ),
                 )
 
-            # Otherwise SAFE
-            risk_score = min(40, max(1, int(judol_prob * 100)))
+            # Otherwise SAFE (includes ML-only flags blocked by the zero-evidence guardrail)
+            guard_protected = label in ("judol", "malicious") and not final_evidence
+            risk_score = 15 if guard_protected else min(40, max(1, int(judol_prob * 100)))
             self.storage.save_verdict(
                 domain=d,
                 status="SAFE",
                 ml_label="safe",
-                confidence=max(0.0, 1.0 - judol_prob),
+                confidence=0.92 if guard_protected else max(0.0, 1.0 - judol_prob),
                 risk_score=risk_score,
-                stage_used=stage_used,
+                stage_used="RULE_GUARD" if guard_protected else stage_used,
                 title=title,
                 indicators=_summarize_indicators(features, visual_res),
                 ocr_keywords=(visual_res.get("ocr") or {}).get("ocr_keywords_found") or [],
@@ -593,13 +724,17 @@ class DomainInspector:
                 final_url=final_url,
                 client_ip=client_ip,
                 ttl_seconds=self.config.safe_cache_hours * 3600,
-                notes="Verified safe by Jagantara ML",
+                notes=(
+                    "Protected by rule-based guardrail (zero gambling indicators)"
+                    if guard_protected
+                    else "Verified safe by Jagantara ML"
+                ),
             )
             return {
                 "domain": d,
                 "status": "SAFE",
                 "judol_prob": judol_prob,
-                "stage_used": stage_used,
+                "stage_used": "RULE_GUARD" if guard_protected else stage_used,
             }
         finally:
             with self._state_lock:

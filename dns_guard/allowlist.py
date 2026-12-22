@@ -15,9 +15,18 @@ except Exception:
     _TLD_EXTRACTOR = None
 
 try:
-    from predict import KNOWN_JUDOL_AD_NETWORKS, TRUSTED_NEWS_DOMAINS
+    from predict import (
+        JUDOL_KEYWORDS,
+        KNOWN_JUDOL_AD_NETWORKS,
+        SUSPICIOUS_SUBDOMAINS,
+        SUSPICIOUS_TLDS,
+        TRUSTED_NEWS_DOMAINS,
+    )
 except Exception:
+    JUDOL_KEYWORDS = []
     KNOWN_JUDOL_AD_NETWORKS = []
+    SUSPICIOUS_SUBDOMAINS = []
+    SUSPICIOUS_TLDS = set()
     TRUSTED_NEWS_DOMAINS = []
 
 # Internal / non-public suffixes that should never be sent to the ML inspector.
@@ -145,19 +154,76 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "entrust.net",
     "cloudflare.com",
     "cloudflareinsights.com",
-    # Telemetry / observability / dev SaaS (non-web noise reduction)
+    # Telemetry / observability / dev SaaS / standard web infra (non-web noise reduction)
     "sentry.io",
     "posthog.com",
     "datadoghq.com",
     "clarity.ms",
     "google-analytics.com",
     "googletagmanager.com",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "googletagservices.com",
+    "doubleclick.net",
+    "2mdn.net",
+    "ampproject.org",
     "gravatar.com",
     "stripe.com",
     "midtrans.com",
     "vscode.dev",
     "visualstudio.com",
     "cursor.sh",
+    "scorecardresearch.com",
+    "chartbeat.com",
+    "chartbeat.net",
+    "comscore.com",
+    "adsafeprotected.com",
+    "doubleverify.com",
+    "serving-sys.com",
+    "taboola.com",
+    "outbrain.com",
+    "criteo.com",
+    "criteo.net",
+    "pubmatic.com",
+    "rubiconproject.com",
+    "openx.net",
+    "adnxs.com",
+    "casalemedia.com",
+    "demdex.net",
+    "omtrdc.net",
+    "newrelic.com",
+    "nr-data.net",
+    "imgix.net",
+    "cloudinary.com",
+    "wp.com",
+    "fontawesome.com",
+    "typekit.net",
+    "adblockplus.org",
+    "easylist.to",
+    # Indonesian major news & media CDNs (protect productive news browsing & CSS/JS assets)
+    "detik.net.id",
+    "detiknetwork.com",
+    "kompas.id",
+    "kompasiana.com",
+    "kompas.tv",
+    "grid.id",
+    "kontan.co.id",
+    "kgmedia.id",
+    "kgdata.dev",
+    "kly.id",
+    "vidio.com",
+    "transmedia.co.id",
+    "ctcorpora.com",
+    "okezone.com",
+    "inews.id",
+    "mncmedia.com",
+    "rctiplus.com",
+    "kapanlagi.com",
+    "bola.net",
+    "brilio.net",
+    "katadata.co.id",
+    "reuters.com",
+    "bloomberg.com",
     # Google / Android / YouTube (excluding sites.google.com which is checked first)
     "google.com",
     "google.co.id",
@@ -304,6 +370,106 @@ _TWO_PART_TLDS: Set[str] = {
 }
 
 _LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+# Static asset / infrastructure subdomain prefixes that serve CSS/JS/images/telemetry
+# and should never be delayed inline or false-positive blocked without strong evidence.
+ASSET_SUBDOMAIN_PREFIXES: Set[str] = {
+    "cdn",
+    "akcdn",
+    "awscdn",
+    "static",
+    "assets",
+    "asset",
+    "img",
+    "imgs",
+    "image",
+    "images",
+    "media",
+    "css",
+    "js",
+    "font",
+    "fonts",
+    "pixel",
+    "beacon",
+    "beacons",
+    "metrics",
+    "telemetry",
+    "analytics",
+    "stats",
+    "track",
+    "tracker",
+    "log",
+    "logs",
+    "ingest",
+    "api",
+    "auth",
+    "sso",
+    "accounts",
+    "mail",
+    "smtp",
+    "imap",
+    "pop",
+    "ns1",
+    "ns2",
+    "dns",
+    "ntp",
+    "ocsp",
+    "crl",
+    "push",
+    "ws",
+    "wss",
+    "stream",
+    "video",
+    "thumb",
+    "thumbs",
+    "avatar",
+    "avatars",
+}
+
+# Expanded high-risk gambling/disposable TLDs for rule-based pre-screening
+HIGH_RISK_TLDS: Set[str] = set(SUSPICIOUS_TLDS) | {
+    "xyz",
+    "vip",
+    "top",
+    "live",
+    "club",
+    "online",
+    "site",
+    "win",
+    "bet",
+    "casino",
+    "poker",
+    "link",
+    "fun",
+    "pro",
+    "icu",
+    "cfd",
+    "sbs",
+    "buzz",
+    "monster",
+    "cam",
+    "click",
+    "pw",
+    "cc",
+    "gg",
+    "lat",
+    "quest",
+    "tokyo",
+    "asia",
+    "art",
+    "shop",
+    "store",
+    "space",
+    "website",
+}
+
+# Gambling lexical tokens inside domain names (rule-based trigger for inline first-query ML)
+_DOMAIN_GAMBLING_RE = re.compile(
+    r"(slot|gacor|judol|judi|maxwin|jackpot|togel|toto|poker|casino|betting|bet\d|taruhan|"
+    r"scatter|pragmatic|pgsoft|zeus|mahjong|olympus|rtp|spin|parlay|sportsbook|bandar|"
+    r"hoki|cuan|jp\d|cb88|depo|wd|777|888|999|303|168|88[a-z0-9]|77[a-z0-9]|99[a-z0-9]|[a-z]88\b|[a-z]77\b|[a-z]303\b)",
+    re.IGNORECASE,
+)
 
 
 def normalize_domain(raw: str) -> str:
@@ -466,3 +632,64 @@ def is_doh_canary(domain: str) -> bool:
 def is_doh_bypass_domain(domain: str) -> bool:
     """Return True if *domain* is a public DoH/DoT resolver bootstrap endpoint."""
     return domain_matches_any(domain, DOH_BYPASS_DOMAINS)
+
+
+def is_asset_or_infra_subdomain(domain: str) -> bool:
+    """Return True if *domain* uses a static CDN/asset/telemetry subdomain prefix
+    (e.g. 'cdn.detik.net.id', 'akcdn.example.id', 'static1.news.com').
+    """
+    d = normalize_domain(domain)
+    if not d:
+        return False
+    apex = extract_registrable_domain(d)
+    if not apex or d == apex:
+        return False
+    sub = d[: -(len(apex) + 1)]
+    first_label = sub.split(".")[0]
+    # Strip trailing digits (e.g. cdn1 -> cdn, static02 -> static, img3 -> img)
+    base_label = re.sub(r"\d+$", "", first_label)
+    if first_label in ASSET_SUBDOMAIN_PREFIXES or base_label in ASSET_SUBDOMAIN_PREFIXES:
+        return True
+    for prefix in ("cdn-", "static-", "assets-", "img-", "media-", "pixel-"):
+        if first_label.startswith(prefix):
+            return True
+    return False
+
+
+def should_inline_inspect(domain: str) -> bool:
+    """Rule-based pre-filter deciding whether an unknown domain warrants blocking
+    inline first-query ML inspection (Tier A) vs fast non-blocking background scan (Tier B).
+
+    - Suspicious TLDs (.xyz, .vip, .top, .bet, ...), gambling lexical tokens/numbers
+      (cb88, slot, bet, gacor, 303, 777, ...), or gambling-looking shared-hosting pages
+      -> True (Tier A: inspect inline BEFORE page loads so gambling sites are blocked on click #1).
+    - Normal-looking domains & static CDN/asset subdomains
+      -> False (Tier B: forward immediately <15ms so news/work sites & CSS never lag,
+      while ML still verifies asynchronously in the background).
+    """
+    d = normalize_domain(domain)
+    if not d or is_builtin_safe(d):
+        return False
+
+    # Check explicit gambling keywords/patterns anywhere in domain (highest priority)
+    if _DOMAIN_GAMBLING_RE.search(d):
+        return True
+
+    # Never stall static asset/CDN/pixel subdomains inline unless gambling keyword matched above
+    if is_asset_or_infra_subdomain(d):
+        return False
+
+    # High-risk disposable/gambling TLDs (e.g. .xyz, .vip, .top, .bet, .live, .icu)
+    tld = d.rsplit(".", 1)[-1] if "." in d else ""
+    if tld in HIGH_RISK_TLDS:
+        return True
+
+    # Shared-hosting tenant with digits/promo/vip/login words (e.g. promo-88.lovable.app)
+    if is_shared_hosting_subdomain(d):
+        tenant = d.split(".", 1)[0]
+        if any(ch.isdigit() for ch in tenant) or any(
+            tok in tenant for tok in ("promo", "bonus", "vip", "login", "daftar", "alternatif", "popup")
+        ):
+            return True
+
+    return False
