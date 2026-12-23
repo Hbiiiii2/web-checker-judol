@@ -21,7 +21,7 @@ from dns_guard.allowlist import (
     should_inline_inspect,
 )
 from dns_guard.config import DNSGuardConfig
-from dns_guard.dns_server import JagantaraDNSServer
+from dns_guard.dns_server import JagantaraDNSServer, _UpstreamForwarder
 from dns_guard.inspector import DomainInspector
 from dns_guard.storage import DNSGuardStorage
 
@@ -80,6 +80,57 @@ class TestAllowlistAndScoping(unittest.TestCase):
         self.assertFalse(should_inline_inspect("static2.portal-berita.com"))
         self.assertFalse(should_inline_inspect("portal-berita-daerah.id"))
         self.assertTrue(is_builtin_safe("cdn.detik.net.id"))
+
+        # Regression: CloudFront/S3/R2 hashes, Vercel/Netlify/Pages dev apps with digits,
+        # normal English/Indonesian words (startpage, homedepot, crowdstrike, bandara, depok),
+        # and mainstream commercial/gaming TLDs (.gg, .shop, .live, .site) must NEVER stall inline!
+        for safe_non_inline in (
+            "d3q8f9a1b2c3.cloudfront.net",
+            "pub-9f2a3b4c5d.r2.dev",
+            "s3-ap-southeast-1.amazonaws.com",
+            "my-app-v2.vercel.app",
+            "docs-2026.netlify.app",
+            "pr-42.pages.dev",
+            "app-01.web.app",
+            "startpage.com",
+            "pcpartpicker.com",
+            "homedepot.com",
+            "depop.com",
+            "crowdstrike.com",
+            "crowdin.com",
+            "bandara.id",
+            "infodepok.id",
+            "op.gg",
+            "tracker.gg",
+            "jp1.cdn-example.com",
+            "c88a.edge-example.net",
+            "s99b.static-example.com",
+            "mybrand.shop",
+            "myportfolio.site",
+            "streaming.live",
+            "cdn.random-normal.xyz",
+        ):
+            self.assertFalse(
+                should_inline_inspect(safe_non_inline),
+                f"Normal domain should NOT trigger inline stall: {safe_non_inline}",
+            )
+
+        # Genuine gambling patterns MUST still trigger Tier A inline first-query ML blocking
+        for gambling_inline in (
+            "raja88.com",
+            "dewa303.net",
+            "hoki77.id",
+            "cuan168.com",
+            "sultan777.com",
+            "bola88.live",
+            "toto-macau.online",
+            "rtp-live.site",
+            "promo-bonus.pages.dev",
+        ):
+            self.assertTrue(
+                should_inline_inspect(gambling_inline),
+                f"Gambling domain MUST trigger Tier A inline: {gambling_inline}",
+            )
 
 
 class TestDNSGuardEndToEnd(unittest.TestCase):
@@ -410,6 +461,75 @@ class TestDNSGuardEndToEnd(unittest.TestCase):
         # Next query is automatically blocked!
         r2 = _query_udp("127.0.0.1", self.server.bound_port, "tokobunga-defaced.com")
         self.assertEqual(str(r2.rr[0].rdata), "0.0.0.0")
+
+    def test_09_dns_cache_hits_and_instant_block_invalidation(self):
+        # First query populates RAM DNS cache; repeat queries must be served directly from cache
+        hits_before = self.server.resolver._dns_cache.hits
+        r1 = _query_udp("127.0.0.1", self.server.bound_port, "www.google.com")
+        self.assertEqual(r1.header.rcode, RCODE.NOERROR)
+        r2 = _query_udp("127.0.0.1", self.server.bound_port, "www.google.com")
+        self.assertEqual(r2.header.rcode, RCODE.NOERROR)
+        self.assertGreater(self.server.resolver._dns_cache.hits, hits_before)
+
+        # Blocking a previously cached domain must take effect immediately (no stale cache leak)
+        _query_udp("127.0.0.1", self.server.bound_port, "clean-hobby-blog.org")
+        self._wait_verdict("clean-hobby-blog.org", {"SAFE"})
+        _query_udp("127.0.0.1", self.server.bound_port, "clean-hobby-blog.org")
+        self.storage.block_domain("clean-hobby-blog.org", source="MANUAL", reason="Test cache evict")
+        self.server.resolver.reload_rules()
+        r_blk = _query_udp("127.0.0.1", self.server.bound_port, "clean-hobby-blog.org")
+        self.assertEqual(str(r_blk.rr[0].rdata), "0.0.0.0")
+
+    def test_10_hedged_upstream_recovers_fast_when_primary_drops(self):
+        import socket
+        import threading
+
+        # Primary UDP socket accepts packets and NEVER replies (simulates blackholed/dropped 1.1.1.1)
+        dead_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        dead_sock.bind(("127.0.0.1", 0))
+        dead_port = dead_sock.getsockname()[1]
+
+        # Secondary UDP socket responds immediately with 203.0.113.77
+        live_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        live_sock.bind(("127.0.0.1", 0))
+        live_port = live_sock.getsockname()[1]
+        live_sock.settimeout(3.0)
+
+        stop_flag = threading.Event()
+
+        def _serve_live():
+            while not stop_flag.is_set():
+                try:
+                    data, addr = live_sock.recvfrom(4096)
+                    req = DNSRecord.parse(data)
+                    rep = req.reply()
+                    rep.add_answer(RR(req.q.qname, QTYPE.A, rdata=A("203.0.113.77"), ttl=120))
+                    live_sock.sendto(rep.pack(), addr)
+                except socket.timeout:
+                    break
+                except OSError:
+                    break
+
+        t = threading.Thread(target=_serve_live, daemon=True)
+        t.start()
+        try:
+            fwd = _UpstreamForwarder(
+                servers=[("127.0.0.1", dead_port), ("127.0.0.1", live_port)],
+                timeout=2.0,
+                hedge_delay=0.15,
+            )
+            t0 = time.perf_counter()
+            resp = fwd.query(DNSRecord.question("fast-hedge.example.com", "A"), use_tcp=False)
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            self.assertEqual(resp.header.rcode, RCODE.NOERROR)
+            self.assertEqual(str(resp.rr[0].rdata), "203.0.113.77")
+            # Must recover in ~150-600ms via hedge, NEVER waiting for full 2.0-3.0s timeout!
+            self.assertLess(elapsed_ms, 900.0)
+        finally:
+            stop_flag.set()
+            dead_sock.close()
+            live_sock.close()
+            t.join(timeout=1.0)
 
 
 class TestFlaskDNSGuardEndpoints(unittest.TestCase):

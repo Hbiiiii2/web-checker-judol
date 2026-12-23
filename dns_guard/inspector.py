@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
 import queue
 import re
@@ -141,16 +142,24 @@ class DomainInspector:
         if load_models_now and predict_fn is None:
             self._ensure_models_loaded()
 
-        self._queue: queue.Queue[Tuple[str, str, bool]] = queue.Queue(
+        # Priority queue: (priority, seq, domain, client_ip, force_visual, is_inline)
+        # priority 0 = Tier A interactive inline (never starved by Tier B!)
+        # priority 1 = Tier B background async
+        self._queue: queue.PriorityQueue[Tuple[int, int, str, str, bool, bool]] = queue.PriorityQueue(
             maxsize=config.queue_max_size
         )
+        self._seq_counter = itertools.count()
+        # Isolated Stage 2 Visual/OCR queue so Playwright+Roboflow (10-30s) NEVER stalls Stage 1 workers!
+        self._visual_queue: queue.Queue[Optional[Dict[str, Any]]] = queue.Queue(maxsize=100)
         self._in_queue: Set[str] = set()
         self._active_inspections: Set[str] = set()
         self._completion_events: Dict[str, threading.Event] = {}
         self._recent_results: Dict[str, Dict[str, Any]] = {}
+        self._inline_released: Dict[str, float] = {}
         self._state_lock = threading.Lock()
         self._stop_event = threading.Event()
         self._workers: List[threading.Thread] = []
+        self._visual_workers: List[threading.Thread] = []
 
     def _ensure_models_loaded(self) -> bool:
         if self._model is not None and self._vectorizer is not None and self._scaler is not None:
@@ -181,25 +190,45 @@ class DomainInspector:
             )
             t.start()
             self._workers.append(t)
+
+        visual_threads = max(1, min(2, getattr(self.config, "visual_worker_threads", 1)))
+        for idx in range(visual_threads):
+            vt = threading.Thread(
+                target=self._visual_worker_loop,
+                name=f"jagantara-visual-worker-{idx + 1}",
+                daemon=True,
+            )
+            vt.start()
+            self._visual_workers.append(vt)
+
         LOGGER.info(
-            "[Inspector] Started %d async ML inspection workers.",
+            "[Inspector] Started %d Stage-1 ML workers + %d isolated Stage-2 Visual workers.",
             len(self._workers),
+            len(self._visual_workers),
         )
 
     def stop(self, timeout: float = 5.0) -> None:
         self._stop_event.set()
         for _ in self._workers:
             try:
-                self._queue.put_nowait(("", "", False))
+                self._queue.put_nowait((99, next(self._seq_counter), "", "", False, False))
+            except queue.Full:
+                pass
+        for _ in self._visual_workers:
+            try:
+                self._visual_queue.put_nowait(None)
             except queue.Full:
                 pass
         for t in self._workers:
             t.join(timeout=timeout)
         self._workers.clear()
+        for vt in self._visual_workers:
+            vt.join(timeout=timeout)
+        self._visual_workers.clear()
 
     @property
     def queue_size(self) -> int:
-        return self._queue.qsize()
+        return self._queue.qsize() + self._visual_queue.qsize()
 
     def is_domain_being_inspected(self, domain: str) -> bool:
         """Used by DNS server to prevent self-blocking while the inspector probes a host."""
@@ -213,9 +242,11 @@ class DomainInspector:
             return apex in self._active_inspections
 
     # ------------------------------------------------------------------
-    # Fast Lexical Pre-Check (< 2ms, zero network I/O)
+    # Fast Lexical Pre-Check (< 1ms, zero network I/O, zero SQLite I/O)
     # ------------------------------------------------------------------
-    def quick_lexical_check(self, domain: str) -> Optional[Dict[str, Any]]:
+    def quick_lexical_check(
+        self, domain: str, strict_lexical: Optional[bool] = None
+    ) -> Optional[Dict[str, Any]]:
         """Instant zero-I/O check for known gambling ad-networks or overt judol domains."""
         d = normalize_domain(domain)
         if not d or is_builtin_safe(d):
@@ -229,19 +260,22 @@ class DomainInspector:
                 "risk_score": 98,
             }
 
-        settings = self._live_settings()
-        if settings.get("strict_lexical_block", self.config.strict_lexical_block):
-            if _STRONG_DOMAIN_COMPOUND_RE.search(d):
-                return {
-                    "source": "AUTO_LEXICAL",
-                    "reason": f"Explicit gambling compound domain pattern ({d})",
-                    "confidence": 0.94,
-                    "risk_score": 94,
-                }
+        if strict_lexical is None:
+            settings = self._live_settings()
+            strict_lexical = bool(
+                settings.get("strict_lexical_block", self.config.strict_lexical_block)
+            )
+        if strict_lexical and _STRONG_DOMAIN_COMPOUND_RE.search(d):
+            return {
+                "source": "AUTO_LEXICAL",
+                "reason": f"Explicit gambling compound domain pattern ({d})",
+                "confidence": 0.94,
+                "risk_score": 94,
+            }
         return None
 
     # ------------------------------------------------------------------
-    # Queue Submission
+    # Queue Submission (Priority-Isolated Tier A vs Tier B)
     # ------------------------------------------------------------------
     def enqueue(self, domain: str, client_ip: str = "", force_visual: bool = False) -> bool:
         d = normalize_domain(domain)
@@ -251,7 +285,9 @@ class DomainInspector:
             if d in self._in_queue or d in self._active_inspections:
                 return False
             try:
-                self._queue.put_nowait((d, client_ip or "unknown", force_visual))
+                self._queue.put_nowait(
+                    (1, next(self._seq_counter), d, client_ip or "unknown", force_visual, False)
+                )
                 self._in_queue.add(d)
                 if d not in self._completion_events:
                     self._completion_events[d] = threading.Event()
@@ -261,27 +297,35 @@ class DomainInspector:
                 return False
 
     def inspect_with_wait(
-        self, domain: str, client_ip: str = "", timeout: float = 3.5
+        self, domain: str, client_ip: str = "", timeout: float = 1.5
     ) -> Optional[Dict[str, Any]]:
-        """Coalesce concurrent queries for *domain* and wait up to *timeout*s for Stage 1 ML.
+        """Coalesce concurrent queries for *domain* on Priority-0 express lane and wait up to *timeout*s.
 
         If Stage 1 completes within *timeout* seconds, returns the verdict dict immediately
         so the DNS server can block gambling domains on the VERY FIRST query.
-        If it exceeds *timeout* (or escalates to Stage 2 visual), returns None / SCANNING
-        while the background worker finishes asynchronously.
+        If it exceeds *timeout* (or escalates to Stage 2 visual), releases immediately and
+        marks the domain so follow-up queries never stall a second time while background finishes.
         """
         d = normalize_domain(domain)
         if not d or not is_valid_public_domain(d):
             return None
 
+        now = time.time()
         event: Optional[threading.Event] = None
         with self._state_lock:
+            # Never stall a second time if inline wait already timed out / escalated recently
+            released_ts = self._inline_released.get(d)
+            if released_ts is not None:
+                if (now - released_ts) < 45.0:
+                    return None
+                self._inline_released.pop(d, None)
+
             existing_event = self._completion_events.get(d)
             if existing_event is not None:
                 event = existing_event
             elif d in self._recent_results:
                 res = self._recent_results[d]
-                if (time.time() - float(res.get("_ts", 0))) < 15.0:
+                if (now - float(res.get("_ts", 0))) < 15.0:
                     return res
 
             if event is None:
@@ -289,7 +333,10 @@ class DomainInspector:
                 self._completion_events[d] = event
                 if d not in self._in_queue and d not in self._active_inspections:
                     try:
-                        self._queue.put_nowait((d, client_ip or "unknown", False))
+                        # Priority 0 = Express Tier A (jumps ahead of all Tier B background tasks!)
+                        self._queue.put_nowait(
+                            (0, next(self._seq_counter), d, client_ip or "unknown", False, True)
+                        )
                         self._in_queue.add(d)
                     except queue.Full:
                         self._completion_events.pop(d, None)
@@ -300,6 +347,13 @@ class DomainInspector:
 
         finished = event.wait(timeout=timeout)
         if not finished:
+            with self._state_lock:
+                self._inline_released[d] = time.time()
+                if len(self._inline_released) > 500:
+                    cutoff = time.time() - 60.0
+                    self._inline_released = {
+                        k: v for k, v in self._inline_released.items() if v >= cutoff
+                    }
             return None
         with self._state_lock:
             return self._recent_results.get(d)
@@ -309,6 +363,10 @@ class DomainInspector:
         result_copy["_ts"] = time.time()
         with self._state_lock:
             self._recent_results[domain] = result_copy
+            if result_copy.get("status") == "SCANNING":
+                self._inline_released[domain] = result_copy["_ts"]
+            else:
+                self._inline_released.pop(domain, None)
             # Keep bounded cache size
             if len(self._recent_results) > 500:
                 oldest = sorted(
@@ -323,7 +381,7 @@ class DomainInspector:
     def _worker_loop(self) -> None:
         while not self._stop_event.is_set():
             try:
-                domain, client_ip, force_visual = self._queue.get(timeout=0.5)
+                _prio, _seq, domain, client_ip, force_visual, is_inline = self._queue.get(timeout=0.5)
             except queue.Empty:
                 continue
 
@@ -334,7 +392,10 @@ class DomainInspector:
             result: Dict[str, Any] = {"domain": domain, "status": "ERROR"}
             try:
                 result = self.inspect_domain(
-                    domain, client_ip=client_ip, force_visual=force_visual
+                    domain,
+                    client_ip=client_ip,
+                    force_visual=force_visual,
+                    inline_fast=is_inline,
                 )
             except Exception as exc:
                 LOGGER.exception("[Inspector] Error inspecting %s: %s", domain, exc)
@@ -345,11 +406,40 @@ class DomainInspector:
                     self._completion_events.pop(domain, None)
                 self._queue.task_done()
 
+    def _visual_worker_loop(self) -> None:
+        """Dedicated Stage-2 Playwright+Roboflow+OCR worker isolated from Stage-1 ML."""
+        while not self._stop_event.is_set():
+            try:
+                job = self._visual_queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if job is None:
+                self._visual_queue.task_done()
+                continue
+            try:
+                self._complete_stage2_visual(job)
+            except Exception as exc:
+                LOGGER.exception(
+                    "[Inspector] Stage-2 Visual worker error for %s: %s",
+                    job.get("domain", "?"),
+                    exc,
+                )
+            finally:
+                d = job.get("domain", "")
+                apex = job.get("apex", "")
+                with self._state_lock:
+                    if d:
+                        self._active_inspections.discard(d)
+                        self._inline_released.pop(d, None)
+                    if apex:
+                        self._active_inspections.discard(apex)
+                self._visual_queue.task_done()
+
     # ------------------------------------------------------------------
     # Core 2-Stage Inspection Pipeline
     # ------------------------------------------------------------------
     def _live_settings(self) -> Dict[str, Any]:
-        return self.storage.get_settings(
+        return self.storage.get_settings_cached(
             {
                 "mode": self.config.mode,
                 "ml_block_threshold": self.config.ml_block_threshold,
@@ -359,17 +449,46 @@ class DomainInspector:
             }
         )
 
-    def _probe_http(self, domain: str, timeout: int) -> Tuple[str, Dict[str, Any]]:
-        """Probe HTTPS first, falling back to HTTP if HTTPS is unreachable."""
-        https_timeout = max(2, min(timeout, 3))
+    def _probe_http(
+        self, domain: str, timeout: int, inline_fast: bool = False
+    ) -> Tuple[str, Dict[str, Any]]:
+        """Fast HTTPS-first probe; skips redundant HTTP fallback when HTTPS already answered."""
+        is_default_scraper = self._scrape_fn is predict.auto_scrape
+        t_start = time.perf_counter()
+
         https_url = f"https://{domain}"
-        scraped = self._scrape_fn(https_url, timeout=https_timeout, verbose=False)
+        if is_default_scraper:
+            https_timeout: Any = (0.85, 1.0) if inline_fast else (1.5, 2.0)
+            scraped = predict.auto_scrape(
+                https_url, timeout=https_timeout, verbose=False, max_bytes=131072
+            )
+        else:
+            https_timeout = max(2, min(timeout, 3))
+            scraped = self._scrape_fn(https_url, timeout=https_timeout, verbose=False)
+
         if scraped.get("reachable"):
             return https_url, scraped
 
-        http_timeout = max(2, min(timeout, 2))
+        # If HTTPS connected and returned an HTTP error (403 CloudFront/WAF, 404 API root,
+        # 401/405/429/5xx), do NOT waste another 1-2s probing plain HTTP!
+        if int(scraped.get("status_code") or 0) > 0:
+            return https_url, scraped
+
+        # For inline queries, if HTTPS already took >0.9s to fail/timeout, skip HTTP fallback
+        # so the user's browser isn't stalled twice.
+        if inline_fast and (time.perf_counter() - t_start) > 0.9:
+            return https_url, scraped
+
         http_url = f"http://{domain}"
-        scraped_http = self._scrape_fn(http_url, timeout=http_timeout, verbose=False)
+        if is_default_scraper:
+            http_timeout: Any = (0.6, 0.7) if inline_fast else (1.2, 1.5)
+            scraped_http = predict.auto_scrape(
+                http_url, timeout=http_timeout, verbose=False, max_bytes=131072
+            )
+        else:
+            http_timeout = max(2, min(timeout, 2))
+            scraped_http = self._scrape_fn(http_url, timeout=http_timeout, verbose=False)
+
         if scraped_http.get("reachable"):
             return http_url, scraped_http
         return https_url, scraped
@@ -405,6 +524,7 @@ class DomainInspector:
         domain: str,
         client_ip: str = "manual",
         force_visual: bool = False,
+        inline_fast: bool = False,
     ) -> Dict[str, Any]:
         """Run Stage 1 (HTTP scrape + ML) and optional Stage 2 (Visual + OCR) on *domain*."""
         d = normalize_domain(domain)
@@ -445,9 +565,12 @@ class DomainInspector:
             settings.get("enable_visual_escalation", self.config.enable_visual_escalation)
         )
 
+        handed_off_to_visual = False
         try:
             # ── STAGE 1: HTTP Scrape + ML Text/Numeric Classifier ──
-            target_url, scraped = self._probe_http(d, timeout=self.config.scrape_timeout)
+            target_url, scraped = self._probe_http(
+                d, timeout=self.config.scrape_timeout, inline_fast=inline_fast
+            )
             reachable = bool(scraped.get("reachable", False))
             is_html = bool(scraped.get("is_html", True))
             final_url = str(scraped.get("final_url") or target_url)
@@ -651,96 +774,222 @@ class DomainInspector:
                     self._signal_inline_result(
                         d, {"domain": d, "status": "SCANNING", "stage_used": "STAGE2_VISUAL"}
                     )
-                LOGGER.info(
-                    "[Inspector] Escalating %s to Stage 2 Visual/OCR (stage1 prob=%.2f)",
-                    d,
-                    judol_prob,
-                )
-                try:
-                    visual_res = self._visual_fn(url=final_url or target_url) or {}
-                except Exception as exc:
-                    LOGGER.warning("[Inspector] Visual escalation failed for %s: %s", d, exc)
-                    visual_res = {}
+                    # Offload Stage 2 to dedicated visual worker pool so Stage 1 threads
+                    # are NEVER tied up for 15-30s by headless Chromium / Roboflow!
+                    if self._visual_workers:
+                        job = {
+                            "domain": d,
+                            "apex": apex,
+                            "target_url": target_url,
+                            "final_url": final_url,
+                            "final_host": final_host,
+                            "reachable": reachable,
+                            "title": title,
+                            "meta_desc": meta_desc,
+                            "signals": signals,
+                            "client_ip": client_ip,
+                            "label": label,
+                            "confidence": confidence,
+                            "probs": probs,
+                            "features": features,
+                            "judol_prob": judol_prob,
+                            "block_threshold": block_threshold,
+                        }
+                        try:
+                            self._visual_queue.put_nowait(job)
+                            handed_off_to_visual = True
+                            LOGGER.info(
+                                "[Inspector] Offloaded %s to isolated Stage-2 Visual worker (stage1 prob=%.2f)",
+                                d,
+                                judol_prob,
+                            )
+                            return {
+                                "domain": d,
+                                "status": "SCANNING",
+                                "stage_used": "STAGE2_VISUAL",
+                            }
+                        except queue.Full:
+                            LOGGER.warning(
+                                "[Inspector] Stage-2 Visual queue full; skipping visual escalation for %s",
+                                d,
+                            )
+                            stage_used = "STAGE1_ML"
+                            should_run_visual = False
 
-                if visual_res:
-                    ml_res = self._run_ml_prediction(
-                        url=final_url if reachable else target_url,
-                        title=title,
-                        meta_description=meta_desc,
-                        triggered_signals=signals,
-                        visual_result=visual_res,
+                if should_run_visual:
+                    LOGGER.info(
+                        "[Inspector] Escalating %s to Stage 2 Visual/OCR (stage1 prob=%.2f)",
+                        d,
+                        judol_prob,
                     )
-                    label = str(ml_res.get("label", label)).lower()
-                    confidence = float(ml_res.get("confidence", confidence) or confidence)
-                    probs = ml_res.get("probabilities") or probs
-                    features = ml_res.get("features") or features
-                    judol_prob = _extract_judol_prob(probs, label, confidence)
+                    try:
+                        visual_res = self._visual_fn(url=final_url or target_url) or {}
+                    except Exception as exc:
+                        LOGGER.warning("[Inspector] Visual escalation failed for %s: %s", d, exc)
+                        visual_res = {}
 
-            visual_detected = bool(
-                visual_res.get("visual_judol_flag")
-                or (visual_res.get("roboflow") or {}).get("gambling_detected")
-                or (visual_res.get("ocr") or {}).get("has_judol")
-            )
-            final_evidence = _has_concrete_gambling_evidence(
-                d, features, visual_detected=visual_detected
-            )
+                    if visual_res:
+                        ml_res = self._run_ml_prediction(
+                            url=final_url if reachable else target_url,
+                            title=title,
+                            meta_description=meta_desc,
+                            triggered_signals=signals,
+                            visual_result=visual_res,
+                        )
+                        label = str(ml_res.get("label", label)).lower()
+                        confidence = float(ml_res.get("confidence", confidence) or confidence)
+                        probs = ml_res.get("probabilities") or probs
+                        features = ml_res.get("features") or features
+                        judol_prob = _extract_judol_prob(probs, label, confidence)
 
-            if visual_detected or (
-                label in ("judol", "malicious")
-                and judol_prob >= block_threshold
-                and final_evidence
-            ):
-                return self._finalize_block(
-                    domain=d,
-                    final_host=final_host,
-                    final_url=final_url,
-                    client_ip=client_ip,
-                    stage=stage_used,
-                    confidence=max(judol_prob, 0.96 if visual_detected else judol_prob),
-                    title=title,
-                    features=features,
-                    visual_res=visual_res,
-                    notes=(
-                        "Detected via Stage 2 Visual/OCR multimodal fusion"
-                        if visual_detected
-                        else "Confirmed gambling site by ML classifier + evidence"
-                    ),
-                )
-
-            # Otherwise SAFE (includes ML-only flags blocked by the zero-evidence guardrail)
-            guard_protected = label in ("judol", "malicious") and not final_evidence
-            risk_score = 15 if guard_protected else min(40, max(1, int(judol_prob * 100)))
-            self.storage.save_verdict(
+            return self._finalize_verdict(
                 domain=d,
-                status="SAFE",
-                ml_label="safe",
-                confidence=0.92 if guard_protected else max(0.0, 1.0 - judol_prob),
-                risk_score=risk_score,
-                stage_used="RULE_GUARD" if guard_protected else stage_used,
-                title=title,
-                indicators=_summarize_indicators(features, visual_res),
-                ocr_keywords=(visual_res.get("ocr") or {}).get("ocr_keywords_found") or [],
-                visual_detected=False,
+                final_host=final_host,
                 final_url=final_url,
                 client_ip=client_ip,
-                ttl_seconds=self.config.safe_cache_hours * 3600,
+                stage_used=stage_used,
+                label=label,
+                judol_prob=judol_prob,
+                block_threshold=block_threshold,
+                title=title,
+                features=features,
+                visual_res=visual_res,
+            )
+        finally:
+            if not handed_off_to_visual:
+                with self._state_lock:
+                    self._active_inspections.discard(d)
+                    if apex:
+                        self._active_inspections.discard(apex)
+
+    def _complete_stage2_visual(self, job: Dict[str, Any]) -> Dict[str, Any]:
+        """Execute Stage 2 Visual/OCR on dedicated visual worker and persist final verdict."""
+        d = job["domain"]
+        target_url = job["target_url"]
+        final_url = job["final_url"]
+        final_host = job["final_host"]
+        reachable = job["reachable"]
+        title = job["title"]
+        meta_desc = job["meta_desc"]
+        signals = job["signals"]
+        client_ip = job["client_ip"]
+        label = job["label"]
+        confidence = job["confidence"]
+        probs = job["probs"]
+        features = job["features"]
+        judol_prob = job["judol_prob"]
+        block_threshold = job["block_threshold"]
+
+        visual_res: Dict[str, Any] = {}
+        try:
+            if self._visual_fn is not None:
+                visual_res = self._visual_fn(url=final_url or target_url) or {}
+        except Exception as exc:
+            LOGGER.warning("[Inspector] Visual escalation failed for %s: %s", d, exc)
+            visual_res = {}
+
+        if visual_res:
+            ml_res = self._run_ml_prediction(
+                url=final_url if reachable else target_url,
+                title=title,
+                meta_description=meta_desc,
+                triggered_signals=signals,
+                visual_result=visual_res,
+            )
+            label = str(ml_res.get("label", label)).lower()
+            confidence = float(ml_res.get("confidence", confidence) or confidence)
+            probs = ml_res.get("probabilities") or probs
+            features = ml_res.get("features") or features
+            judol_prob = _extract_judol_prob(probs, label, confidence)
+
+        return self._finalize_verdict(
+            domain=d,
+            final_host=final_host,
+            final_url=final_url,
+            client_ip=client_ip,
+            stage_used="STAGE2_VISUAL",
+            label=label,
+            judol_prob=judol_prob,
+            block_threshold=block_threshold,
+            title=title,
+            features=features,
+            visual_res=visual_res,
+        )
+
+    def _finalize_verdict(
+        self,
+        domain: str,
+        final_host: str,
+        final_url: str,
+        client_ip: str,
+        stage_used: str,
+        label: str,
+        judol_prob: float,
+        block_threshold: float,
+        title: str,
+        features: Dict[str, Any],
+        visual_res: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        visual_detected = bool(
+            visual_res.get("visual_judol_flag")
+            or (visual_res.get("roboflow") or {}).get("gambling_detected")
+            or (visual_res.get("ocr") or {}).get("has_judol")
+        )
+        final_evidence = _has_concrete_gambling_evidence(
+            domain, features, visual_detected=visual_detected
+        )
+
+        if visual_detected or (
+            label in ("judol", "malicious")
+            and judol_prob >= block_threshold
+            and final_evidence
+        ):
+            return self._finalize_block(
+                domain=domain,
+                final_host=final_host,
+                final_url=final_url,
+                client_ip=client_ip,
+                stage=stage_used,
+                confidence=max(judol_prob, 0.96 if visual_detected else judol_prob),
+                title=title,
+                features=features,
+                visual_res=visual_res,
                 notes=(
-                    "Protected by rule-based guardrail (zero gambling indicators)"
-                    if guard_protected
-                    else "Verified safe by Jagantara ML"
+                    "Detected via Stage 2 Visual/OCR multimodal fusion"
+                    if visual_detected
+                    else "Confirmed gambling site by ML classifier + evidence"
                 ),
             )
-            return {
-                "domain": d,
-                "status": "SAFE",
-                "judol_prob": judol_prob,
-                "stage_used": "RULE_GUARD" if guard_protected else stage_used,
-            }
-        finally:
-            with self._state_lock:
-                self._active_inspections.discard(d)
-                if apex:
-                    self._active_inspections.discard(apex)
+
+        # Otherwise SAFE (includes ML-only flags blocked by the zero-evidence guardrail)
+        guard_protected = label in ("judol", "malicious") and not final_evidence
+        risk_score = 15 if guard_protected else min(40, max(1, int(judol_prob * 100)))
+        self.storage.save_verdict(
+            domain=domain,
+            status="SAFE",
+            ml_label="safe",
+            confidence=0.92 if guard_protected else max(0.0, 1.0 - judol_prob),
+            risk_score=risk_score,
+            stage_used="RULE_GUARD" if guard_protected else stage_used,
+            title=title,
+            indicators=_summarize_indicators(features, visual_res),
+            ocr_keywords=(visual_res.get("ocr") or {}).get("ocr_keywords_found") or [],
+            visual_detected=False,
+            final_url=final_url,
+            client_ip=client_ip,
+            ttl_seconds=self.config.safe_cache_hours * 3600,
+            notes=(
+                "Protected by rule-based guardrail (zero gambling indicators)"
+                if guard_protected
+                else "Verified safe by Jagantara ML"
+            ),
+        )
+        return {
+            "domain": domain,
+            "status": "SAFE",
+            "judol_prob": judol_prob,
+            "stage_used": "RULE_GUARD" if guard_protected else stage_used,
+        }
 
     def _finalize_block(
         self,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from functools import lru_cache
 from typing import Set, Tuple
 
 try:
@@ -134,6 +135,20 @@ SHARED_HOSTING_SUFFIXES: Set[str] = {
     "blob.core.windows.net",
 }
 
+# Pure object-storage & multi-tenant CDN infra hosts:
+# Keep them in SHARED_HOSTING_SUFFIXES so compute_block_scope() never wildcards them,
+# but never stall random hash subdomains (e.g. d3q8f9a1.cloudfront.net, pub-abc123.r2.dev)
+# inline just because their auto-generated IDs contain digits.
+INFRA_CDN_HOSTING_SUFFIXES: Set[str] = {
+    "cloudfront.net",
+    "amazonaws.com",
+    "s3.amazonaws.com",
+    "b-cdn.net",
+    "r2.dev",
+    "storage.googleapis.com",
+    "blob.core.windows.net",
+}
+
 # Curated built-in safe suffixes (OS, DNS/PKI, CDNs, dev infra, banking, gov/edu, trusted news).
 BUILTIN_SAFE_SUFFIXES: Set[str] = {
     # Indonesian government, education, military & official TLDs
@@ -153,7 +168,10 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "verisign.com",
     "entrust.net",
     "cloudflare.com",
+    "cloudflare.net",
     "cloudflareinsights.com",
+    "cloudflare-ech.com",
+    "hcaptcha.com",
     # Telemetry / observability / dev SaaS / standard web infra (non-web noise reduction)
     "sentry.io",
     "posthog.com",
@@ -170,6 +188,8 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "gravatar.com",
     "stripe.com",
     "midtrans.com",
+    "xendit.co",
+    "doku.com",
     "vscode.dev",
     "visualstudio.com",
     "cursor.sh",
@@ -196,13 +216,21 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "imgix.net",
     "cloudinary.com",
     "wp.com",
+    "w.org",
+    "wordpress.org",
     "fontawesome.com",
     "typekit.net",
     "adblockplus.org",
     "easylist.to",
+    "disqus.com",
+    "disquscdn.com",
+    "izooto.com",
+    "split.io",
+    "userway.org",
     # Indonesian major news & media CDNs (protect productive news browsing & CSS/JS assets)
     "detik.net.id",
     "detiknetwork.com",
+    "sindonews.net",
     "kompas.id",
     "kompasiana.com",
     "kompas.tv",
@@ -222,6 +250,12 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "bola.net",
     "brilio.net",
     "katadata.co.id",
+    "pikiran-rakyat.com",
+    "mediaindonesia.com",
+    "beritasatu.com",
+    "metrotvnews.com",
+    "tvonenews.com",
+    "kaskus.co.id",
     "reuters.com",
     "bloomberg.com",
     # Google / Android / YouTube (excluding sites.google.com which is checked first)
@@ -234,20 +268,27 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "gvt1.com",
     "gvt2.com",
     "youtube.com",
+    "youtu.be",
     "ytimg.com",
     "ggpht.com",
+    "gmail.com",
+    "withgoogle.com",
+    "blogger.com",
+    "chromium.org",
     "android.com",
     "recaptcha.net",
     # Apple / iOS / macOS
     "apple.com",
     "icloud.com",
+    "icloud-content.com",
     "mzstatic.com",
     "aaplimg.com",
     "cdn-apple.com",
     "apple-dns.net",
-    # Microsoft / Windows
+    # Microsoft / Windows / Azure
     "microsoft.com",
     "windows.com",
+    "windows.net",
     "windowsupdate.com",
     "msftncsi.com",
     "msftconnecttest.com",
@@ -258,17 +299,33 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "msn.com",
     "skype.com",
     "azure.com",
+    "azureedge.net",
+    "trafficmanager.net",
+    "msecnd.net",
     "msedge.net",
     "sfx.ms",
-    # Major CDNs & Dev infrastructure
+    "footprintdns.com",
+    # Major CDNs, Cloud & Dev infrastructure
     "akamai.net",
     "akamaiedge.net",
     "akamaitechnologies.com",
+    "akamaized.net",
+    "akamaihd.net",
+    "edgekey.net",
+    "edgesuite.net",
     "akadns.net",
     "fastly.net",
+    "fastly.com",
     "fastlylb.net",
+    "awsstatic.com",
+    "awsglobalaccel.com",
+    "a2z.com",
     "jsdelivr.net",
     "unpkg.com",
+    "cdnjs.com",
+    "jquery.com",
+    "bootstrapcdn.com",
+    "bunny.net",
     "mozilla.org",
     "mozilla.com",
     "firefox.com",
@@ -276,28 +333,70 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "debian.org",
     "canonical.com",
     "github.com",
+    "githubassets.com",
     "githubusercontent.com",
+    "ghcr.io",
     "gitlab.com",
+    "bitbucket.org",
+    "atlassian.com",
+    "atlassian.net",
     "npmjs.org",
     "pypi.org",
     "python.org",
     "docker.com",
     "docker.io",
+    "vercel.com",
+    "netlify.com",
+    "supabase.com",
+    "railway.com",
+    "digitalocean.com",
     "openai.com",
+    "oaistatic.com",
+    "oaiusercontent.com",
     "anthropic.com",
     "chatgpt.com",
     "claude.ai",
+    "perplexity.ai",
+    "huggingface.co",
+    "kaggle.com",
+    "deepseek.com",
+    "x.ai",
+    "groq.com",
     "roboflow.com",
-    # Major social, messaging, streaming, knowledge
+    "notion.so",
+    "figma.com",
+    "canva.com",
+    "miro.com",
+    "slack.com",
+    "slack-edge.com",
+    "trello.com",
+    "dropbox.com",
+    "dropboxstatic.com",
+    "duckduckgo.com",
+    "brave.com",
+    "yahoo.com",
+    "yimg.com",
+    # Major social, messaging, streaming, gaming, knowledge
     "whatsapp.com",
     "whatsapp.net",
     "facebook.com",
+    "facebook.net",
+    "fbsbx.com",
     "fbcdn.net",
+    "meta.com",
+    "messenger.com",
+    "threads.net",
     "instagram.com",
     "cdninstagram.com",
     "tiktok.com",
     "tiktokcdn.com",
+    "tiktokcdn-us.com",
     "tiktokv.com",
+    "byteoversea.com",
+    "ibytedtos.com",
+    "ibyteimg.com",
+    "ttwstatic.com",
+    "muscdn.com",
     "twitter.com",
     "x.com",
     "twimg.com",
@@ -305,18 +404,58 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "licdn.com",
     "discord.com",
     "discordapp.com",
+    "discordapp.net",
     "discord.gg",
     "telegram.org",
     "zoom.us",
     "spotify.com",
     "scdn.co",
+    "spotifycdn.com",
     "netflix.com",
     "nflxvideo.net",
+    "nflxext.com",
+    "nflximg.net",
+    "nflxso.net",
+    "twitch.tv",
+    "ttvnw.net",
+    "jtvnw.net",
+    "vimeo.com",
+    "vimeocdn.com",
+    "soundcloud.com",
+    "sndcdn.com",
     "wikipedia.org",
     "wikimedia.org",
     "stackoverflow.com",
     "reddit.com",
+    "redd.it",
+    "redditstatic.com",
+    "redditmedia.com",
+    "medium.com",
+    "substack.com",
+    "quora.com",
+    "pinterest.com",
+    "pinimg.com",
     "amazon.com",
+    "media-amazon.com",
+    "ssl-images-amazon.com",
+    "shopify.com",
+    "shopifycdn.com",
+    "steampowered.com",
+    "steamcommunity.com",
+    "steamstatic.com",
+    "steamcontent.com",
+    "epicgames.com",
+    "riotgames.com",
+    "riotcdn.net",
+    "roblox.com",
+    "rbxcdn.com",
+    "minecraft.net",
+    "mojang.com",
+    "hoyoverse.com",
+    "mihoyo.com",
+    "garena.com",
+    "mobilelegends.com",
+    "moonton.com",
     # Indonesian banking, fintech, e-commerce, ISP
     "bca.co.id",
     "klikbca.com",
@@ -325,18 +464,31 @@ BUILTIN_SAFE_SUFFIXES: Set[str] = {
     "bni.co.id",
     "cimbniaga.co.id",
     "bsi.co.id",
+    "jago.com",
+    "seabank.co.id",
+    "bibit.id",
+    "stockbit.com",
+    "ajaib.co.id",
+    "flip.id",
+    "idx.co.id",
     "tokopedia.com",
     "tokopedia.net",
     "shopee.co.id",
+    "shopee.com",
     "shopeemobile.com",
+    "susercontent.com",
     "lazada.co.id",
+    "lazcdn.com",
     "blibli.com",
     "bukalapak.com",
     "gojek.com",
+    "go-jek.com",
+    "gojekapi.com",
     "gopay.co.id",
     "ovo.id",
     "dana.id",
     "grab.com",
+    "grabtaxi.com",
     "traveloka.com",
     "tiket.com",
     "telkom.co.id",
@@ -424,24 +576,58 @@ ASSET_SUBDOMAIN_PREFIXES: Set[str] = {
     "thumbs",
     "avatar",
     "avatars",
+    "edge",
+    "res",
+    "resources",
+    "files",
+    "uploads",
+    "upload",
+    "content",
+    "graphql",
+    "gql",
+    "rpc",
+    "gateway",
+    "gw",
+    "events",
+    "event",
+    "collect",
+    "collector",
+    "rum",
+    "apm",
+    "status",
+    "health",
+    "socket",
+    "realtime",
+    "rtc",
+    "stun",
+    "turn",
+    "notif",
+    "notify",
+    "notifications",
+    "widget",
+    "widgets",
+    "embed",
+    "embeds",
+    "player",
+    "vod",
+    "hls",
+    "tile",
+    "tiles",
+    "origin",
 }
 
-# Expanded high-risk gambling/disposable TLDs for rule-based pre-screening
-HIGH_RISK_TLDS: Set[str] = set(SUSPICIOUS_TLDS) | {
+# Strictly high-risk gambling/disposable TLDs for Tier A inline pre-screening.
+# Mainstream commercial/gaming/tech TLDs (.gg, .shop, .store, .pro, .live, .online,
+# .site, .link, .art, .space, .asia, .cc) resolve immediately via Tier B async ML
+# (unless they contain explicit gambling tokens, which still trigger Tier A inline!).
+HIGH_RISK_TLDS: Set[str] = {
     "xyz",
     "vip",
     "top",
-    "live",
-    "club",
-    "online",
-    "site",
     "win",
     "bet",
     "casino",
     "poker",
-    "link",
-    "fun",
-    "pro",
     "icu",
     "cfd",
     "sbs",
@@ -450,28 +636,56 @@ HIGH_RISK_TLDS: Set[str] = set(SUSPICIOUS_TLDS) | {
     "cam",
     "click",
     "pw",
-    "cc",
-    "gg",
+    "club",
+    "fun",
     "lat",
     "quest",
-    "tokyo",
-    "asia",
-    "art",
-    "shop",
-    "store",
-    "space",
-    "website",
 }
 
-# Gambling lexical tokens inside domain names (rule-based trigger for inline first-query ML)
-_DOMAIN_GAMBLING_RE = re.compile(
-    r"(slot|gacor|judol|judi|maxwin|jackpot|togel|toto|poker|casino|betting|bet\d|taruhan|"
-    r"scatter|pragmatic|pgsoft|zeus|mahjong|olympus|rtp|spin|parlay|sportsbook|bandar|"
-    r"hoki|cuan|jp\d|cb88|depo|wd|777|888|999|303|168|88[a-z0-9]|77[a-z0-9]|99[a-z0-9]|[a-z]88\b|[a-z]77\b|[a-z]303\b)",
+# Unambiguous gambling keywords that can appear anywhere in a domain name
+_EXPLICIT_GAMBLING_RE = re.compile(
+    r"(slot|gacor|judol|judi|maxwin|jackpot|togel|poker|casino|betting|taruhan|"
+    r"scatter|pragmatic|pgsoft|mahjong|parlay|sportsbook|sbobet|cb88|hoki|bet\d{2,})",
     re.IGNORECASE,
 )
 
+# Boundary-aware gambling tokens & Indonesian gambling brand+number suffixes
+# (avoids false positives on normal words like startpage, homedepot, crowdstrike,
+# bandara, depok, pcpartpicker, jp1.cdn, c88a.edge, or CloudFront/R2 hashes).
+_TOKEN_GAMBLING_RE = re.compile(
+    r"(?:^|[.\-_])(?:"
+    r"toto|rtp|depo|wd|spin|bandar|hoki|cuan|zeus|olympus|mpo\d+|jp\d{2,}|"
+    r"(?:raja|dewa|hoki|cuan|mpo|bola|liga|agen|situs|bandar|vip|win|king|"
+    r"boss|bos|sultan|naga|macan|garuda|zeus|toto|spin|bet|jp|cb|indo|mega|"
+    r"super|lucky|koko|bintang)(?:77|88|99|168|303|777|888|999)|"
+    r"[a-z]{3,14}(?:777|888|999|303|168)"
+    r")(?:$|[.\-_])",
+    re.IGNORECASE,
+)
 
+# Keep backwards-compatible alias for any external callers
+_DOMAIN_GAMBLING_RE = _EXPLICIT_GAMBLING_RE
+
+_SHARED_PROMO_TOKENS = (
+    "promo",
+    "bonus",
+    "vip",
+    "daftar",
+    "alternatif",
+    "popup",
+    "gacor",
+    "slot",
+    "maxwin",
+    "togel",
+    "judi",
+    "judol",
+    "casino",
+    "poker",
+    "bet88",
+)
+
+
+@lru_cache(maxsize=8192)
 def normalize_domain(raw: str) -> str:
     """Normalize a DNS name or URL host into a lowercase FQDN without trailing dot."""
     if not raw:
@@ -487,13 +701,15 @@ def normalize_domain(raw: str) -> str:
     text = text.strip(".")
     if not text:
         return ""
-    try:
-        text = text.encode("idna").decode("ascii").lower()
-    except Exception:
-        pass
+    if not text.isascii():
+        try:
+            text = text.encode("idna").decode("ascii").lower()
+        except Exception:
+            pass
     return text
 
 
+@lru_cache(maxsize=4096)
 def is_ip_address(value: str) -> bool:
     try:
         ipaddress.ip_address(value)
@@ -527,6 +743,7 @@ def domain_matches_any(domain: str, suffixes: Set[str]) -> bool:
     return False
 
 
+@lru_cache(maxsize=8192)
 def is_valid_public_domain(domain: str) -> bool:
     """Return True if *domain* is a publicly routable DNS name suitable for ML inspection."""
     d = normalize_domain(domain)
@@ -547,6 +764,7 @@ def is_valid_public_domain(domain: str) -> bool:
     return all(_LABEL_RE.match(lbl) is not None for lbl in labels)
 
 
+@lru_cache(maxsize=8192)
 def extract_registrable_domain(domain: str) -> str:
     """Extract apex / registrable domain (eTLD+1), e.g. 'promo.slot88.xyz' -> 'slot88.xyz'."""
     d = normalize_domain(domain)
@@ -567,17 +785,31 @@ def extract_registrable_domain(domain: str) -> str:
     return ".".join(parts[-2:])
 
 
+@lru_cache(maxsize=8192)
 def is_shared_hosting_subdomain(domain: str) -> bool:
     """Return True if *domain* is a subdomain hosted on a multi-tenant platform."""
     d = normalize_domain(domain)
     if not d:
         return False
-    for platform in SHARED_HOSTING_SUFFIXES:
-        if d.endswith("." + platform):
+    idx = d.find(".")
+    while idx != -1:
+        parent = d[idx + 1 :]
+        if parent in SHARED_HOSTING_SUFFIXES:
             return True
+        idx = d.find(".", idx + 1)
     return False
 
 
+@lru_cache(maxsize=8192)
+def is_infra_cdn_hosting(domain: str) -> bool:
+    """Return True if *domain* is hosted on pure object-storage/CDN infrastructure."""
+    d = normalize_domain(domain)
+    if not d:
+        return False
+    return domain_matches_any(d, INFRA_CDN_HOSTING_SUFFIXES)
+
+
+@lru_cache(maxsize=8192)
 def compute_block_scope(domain: str) -> Tuple[str, bool]:
     """Determine safe blocklist scope: (pattern, include_subdomains).
 
@@ -608,6 +840,7 @@ def compute_block_scope(domain: str) -> Tuple[str, bool]:
     return (apex or d), True
 
 
+@lru_cache(maxsize=8192)
 def is_builtin_safe(domain: str) -> bool:
     """Return True if *domain* belongs to the curated built-in safe list."""
     d = normalize_domain(domain)
@@ -619,21 +852,25 @@ def is_builtin_safe(domain: str) -> bool:
     return domain_matches_any(d, BUILTIN_SAFE_SUFFIXES)
 
 
+@lru_cache(maxsize=8192)
 def is_known_judol_ad_network(domain: str) -> bool:
     """Return True if *domain* matches a known gambling ad/popunder network."""
     return domain_matches_any(domain, _KNOWN_ADNET_SET)
 
 
+@lru_cache(maxsize=4096)
 def is_doh_canary(domain: str) -> bool:
     """Return True if *domain* is a browser DoH canary domain."""
     return normalize_domain(domain) in DOH_CANARY_DOMAINS
 
 
+@lru_cache(maxsize=4096)
 def is_doh_bypass_domain(domain: str) -> bool:
     """Return True if *domain* is a public DoH/DoT resolver bootstrap endpoint."""
     return domain_matches_any(domain, DOH_BYPASS_DOMAINS)
 
 
+@lru_cache(maxsize=8192)
 def is_asset_or_infra_subdomain(domain: str) -> bool:
     """Return True if *domain* uses a static CDN/asset/telemetry subdomain prefix
     (e.g. 'cdn.detik.net.id', 'akcdn.example.id', 'static1.news.com').
@@ -650,46 +887,52 @@ def is_asset_or_infra_subdomain(domain: str) -> bool:
     base_label = re.sub(r"\d+$", "", first_label)
     if first_label in ASSET_SUBDOMAIN_PREFIXES or base_label in ASSET_SUBDOMAIN_PREFIXES:
         return True
-    for prefix in ("cdn-", "static-", "assets-", "img-", "media-", "pixel-"):
+    for prefix in ("cdn-", "static-", "assets-", "img-", "media-", "pixel-", "edge-", "api-"):
         if first_label.startswith(prefix):
             return True
     return False
 
 
+@lru_cache(maxsize=8192)
 def should_inline_inspect(domain: str) -> bool:
     """Rule-based pre-filter deciding whether an unknown domain warrants blocking
     inline first-query ML inspection (Tier A) vs fast non-blocking background scan (Tier B).
 
-    - Suspicious TLDs (.xyz, .vip, .top, .bet, ...), gambling lexical tokens/numbers
-      (cb88, slot, bet, gacor, 303, 777, ...), or gambling-looking shared-hosting pages
+    - Explicit gambling tokens (slot, gacor, cb88, bet88, jackpot, raja88, ...),
+      genuinely high-risk disposable TLDs (.xyz, .vip, .top, .bet, .icu, ...),
+      or promo/gambling shared-hosting landing pages
       -> True (Tier A: inspect inline BEFORE page loads so gambling sites are blocked on click #1).
-    - Normal-looking domains & static CDN/asset subdomains
-      -> False (Tier B: forward immediately <15ms so news/work sites & CSS never lag,
-      while ML still verifies asynchronously in the background).
+    - Normal-looking domains, object-storage/CDN hosts (CloudFront, S3, R2), mainstream
+      commercial/gaming TLDs (.shop, .gg, .live, .pro, ...), and static asset subdomains
+      -> False (Tier B: resolve immediately in milliseconds, while ML still verifies
+      asynchronously in the background).
     """
     d = normalize_domain(domain)
     if not d or is_builtin_safe(d):
         return False
 
-    # Check explicit gambling keywords/patterns anywhere in domain (highest priority)
-    if _DOMAIN_GAMBLING_RE.search(d):
+    # 1. Explicit unambiguous gambling keywords anywhere in domain (highest priority)
+    if _EXPLICIT_GAMBLING_RE.search(d):
         return True
 
-    # Never stall static asset/CDN/pixel subdomains inline unless gambling keyword matched above
-    if is_asset_or_infra_subdomain(d):
+    # 2. Never stall static asset/CDN/pixel subdomains or pure CDN object storage inline
+    if is_asset_or_infra_subdomain(d) or is_infra_cdn_hosting(d):
         return False
 
-    # High-risk disposable/gambling TLDs (e.g. .xyz, .vip, .top, .bet, .live, .icu)
+    # 3. Boundary-aware gambling tokens & Indo gambling brand+number suffixes
+    if _TOKEN_GAMBLING_RE.search(d):
+        return True
+
+    # 4. Strictly high-risk disposable/gambling TLDs (e.g. .xyz, .vip, .top, .bet, .icu)
     tld = d.rsplit(".", 1)[-1] if "." in d else ""
     if tld in HIGH_RISK_TLDS:
         return True
 
-    # Shared-hosting tenant with digits/promo/vip/login words (e.g. promo-88.lovable.app)
+    # 5. Shared-hosting page tenant with explicit promo/gambling landing keywords
+    #    (never stall normal dev/portfolio apps like my-app-v2.vercel.app just for having digits)
     if is_shared_hosting_subdomain(d):
         tenant = d.split(".", 1)[0]
-        if any(ch.isdigit() for ch in tenant) or any(
-            tok in tenant for tok in ("promo", "bonus", "vip", "login", "daftar", "alternatif", "popup")
-        ):
+        if any(tok in tenant for tok in _SHARED_PROMO_TOKENS):
             return True
 
     return False

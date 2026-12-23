@@ -64,7 +64,9 @@ class DNSGuardConfig:
     upstream_servers: List[Tuple[str, int]] = field(
         default_factory=lambda: [("1.1.1.1", 53), ("8.8.8.8", 53)]
     )
-    upstream_timeout: float = 3.0
+    upstream_timeout: float = 2.0
+    upstream_hedge_delay: float = 0.25
+    dns_cache_size: int = 8192
 
     db_path: str = os.path.join(REPO_ROOT, "output", "dns_guard.db")
 
@@ -75,9 +77,10 @@ class DNSGuardConfig:
     sinkhole_ip: str = "192.168.1.100"
 
     # Inline first-query ML inspection budget (seconds).
-    # Holds unknown domain Query #1 briefly so Stage 1 ML can block BEFORE page loads!
+    # Holds ONLY high-risk suspicious domains (Tier A) briefly on Priority-0 lane so
+    # Stage 1 ML can block BEFORE page loads, while normal sites resolve in milliseconds!
     # Set to 0 to fall back to purely async inspection.
-    inline_inspect_timeout: float = 3.5
+    inline_inspect_timeout: float = 1.5
 
     # Dynamic short TTL for unknown domains if inline inspection times out or escalates to Stage 2
     unknown_ttl: int = 10
@@ -93,10 +96,11 @@ class DNSGuardConfig:
     strict_lexical_block: bool = True
     enable_visual_escalation: bool = True
 
-    # Async worker pool
-    worker_threads: int = 3
+    # Async worker pools (Stage-1 I/O workers + isolated Stage-2 visual worker)
+    worker_threads: int = 6
+    visual_worker_threads: int = 1
     queue_max_size: int = 500
-    scrape_timeout: int = 6
+    scrape_timeout: int = 4
 
     # Anti-loop / DoH canary & resolver bypass protection / retention
     ignore_client_ips: List[str] = field(default_factory=list)
@@ -127,14 +131,16 @@ def load_config() -> DNSGuardConfig:
         upstream_servers=parse_upstream_servers(
             os.getenv("DNS_GUARD_UPSTREAM", "1.1.1.1:53,8.8.8.8:53")
         ),
-        upstream_timeout=_env_float("DNS_GUARD_UPSTREAM_TIMEOUT", 3.0),
+        upstream_timeout=max(0.5, _env_float("DNS_GUARD_UPSTREAM_TIMEOUT", 2.0)),
+        upstream_hedge_delay=max(0.08, min(0.8, _env_float("DNS_GUARD_UPSTREAM_HEDGE_SEC", 0.25))),
+        dns_cache_size=max(256, _env_int("DNS_GUARD_CACHE_SIZE", 8192)),
         db_path=os.getenv("DNS_GUARD_DB_PATH", default_db).strip() or default_db,
         mode=mode,
         block_action=block_action,
         sinkhole_ip=os.getenv("DNS_GUARD_SINKHOLE_IP", "192.168.1.100").strip()
         or "192.168.1.100",
         inline_inspect_timeout=max(
-            0.0, min(8.0, _env_float("DNS_GUARD_INLINE_TIMEOUT", 3.5))
+            0.0, min(8.0, _env_float("DNS_GUARD_INLINE_TIMEOUT", 1.5))
         ),
         unknown_ttl=max(1, _env_int("DNS_GUARD_UNKNOWN_TTL", 10)),
         blocked_ttl=max(1, _env_int("DNS_GUARD_BLOCKED_TTL", 60)),
@@ -148,9 +154,10 @@ def load_config() -> DNSGuardConfig:
         ),
         strict_lexical_block=_env_bool("DNS_GUARD_STRICT_LEXICAL", True),
         enable_visual_escalation=_env_bool("DNS_GUARD_ENABLE_VISUAL", True),
-        worker_threads=max(1, _env_int("DNS_GUARD_WORKERS", 3)),
+        worker_threads=max(1, _env_int("DNS_GUARD_WORKERS", 6)),
+        visual_worker_threads=max(1, min(2, _env_int("DNS_GUARD_VISUAL_WORKERS", 1))),
         queue_max_size=max(20, _env_int("DNS_GUARD_QUEUE_MAX", 500)),
-        scrape_timeout=max(2, _env_int("DNS_GUARD_SCRAPE_TIMEOUT", 6)),
+        scrape_timeout=max(2, _env_int("DNS_GUARD_SCRAPE_TIMEOUT", 4)),
         ignore_client_ips=ignore_ips,
         block_doh_canary=_env_bool("DNS_GUARD_BLOCK_DOH_CANARY", True),
         block_doh_resolvers=_env_bool("DNS_GUARD_BLOCK_DOH_RESOLVERS", True),

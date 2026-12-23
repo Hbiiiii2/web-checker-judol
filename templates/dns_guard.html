@@ -389,7 +389,7 @@
           <div class="setting-row">
             <div>
               <strong>Inline First-Query ML Timeout (detik, 0 = Async saja)</strong>
-              <div class="setting-desc">Menahan query pertama domain baru hingga N detik agar ML langsung memblokir SEBELUM halaman terbuka.</div>
+              <div class="setting-desc">Batas tunggu hanya untuk domain mencurigakan (Tier A) agar diblokir sebelum terbuka. Rekomendasi: <strong>1.0–1.5 detik</strong> (domain normal langsung lewat &lt;15ms).</div>
             </div>
             <input type="number" id="set-inline-timeout" step="0.5" min="0" max="8" value="{{ settings.inline_inspect_timeout }}" style="width:95px;" />
           </div>

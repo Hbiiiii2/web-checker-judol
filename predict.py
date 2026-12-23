@@ -9,8 +9,11 @@ import os
 import re
 import math
 import argparse
+import threading
+import warnings
 import joblib
 import requests
+from requests.adapters import HTTPAdapter
 import pandas as pd
 from bs4 import BeautifulSoup
 from scipy.sparse import hstack
@@ -158,8 +161,28 @@ def calculate_entropy(text: str) -> float:
     return -sum(p * math.log2(p) for p in prob if p > 0)
 
 
-def auto_scrape(url: str, timeout: int = 6, verbose: bool = True) -> dict:
-    """Otomatis mengambil Title, Meta Description, Ad Networks, dan Keywords dari URL."""
+_SCRAPE_LOCAL = threading.local()
+
+
+def _get_scrape_session() -> requests.Session:
+    """Thread-local pooled requests.Session for fast TCP/TLS reuse."""
+    sess = getattr(_SCRAPE_LOCAL, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        adapter = HTTPAdapter(pool_connections=32, pool_maxsize=32, max_retries=0)
+        sess.mount("https://", adapter)
+        sess.mount("http://", adapter)
+        sess.headers.update(SCRAPER_HEADERS)
+        _SCRAPE_LOCAL.session = sess
+    return sess
+
+
+def auto_scrape(url: str, timeout=6, verbose: bool = True, max_bytes: int = 262144) -> dict:
+    """Otomatis mengambil Title, Meta Description, Ad Networks, dan Keywords dari URL.
+
+    Menggunakan streaming HTTP dengan batas byte (default 256 KB) dan exit cepat
+    untuk endpoint non-HTML (CSS/JS/gambar/JSON) agar tidak membuang bandwidth/waktu.
+    """
     result = {
         "title": "",
         "meta_description": "",
@@ -180,19 +203,41 @@ def auto_scrape(url: str, timeout: int = 6, verbose: bool = True) -> dict:
     try:
         if verbose:
             print(f"  [SCRAPE] Menghubungi web: {url} ...", flush=True)
-        resp = requests.get(url, headers=SCRAPER_HEADERS, timeout=timeout, allow_redirects=True)
-        result["status_code"] = resp.status_code
-        result["final_url"] = resp.url or url
-        ctype = (resp.headers.get("Content-Type") or "").lower()
-        result["content_type"] = ctype
-        resp.raise_for_status()
-        result["reachable"] = True
-        is_html = (not ctype) or ("text/html" in ctype) or ("application/xhtml" in ctype)
-        result["is_html"] = is_html
-        if not is_html:
-            result["triggered_signals"] = " ".join(signals).strip()
-            return result
-        soup = BeautifulSoup(resp.text, "html.parser")
+        sess = _get_scrape_session()
+        with sess.get(url, headers=SCRAPER_HEADERS, timeout=timeout, allow_redirects=True, stream=True) as resp:
+            result["status_code"] = resp.status_code
+            result["final_url"] = resp.url or url
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            result["content_type"] = ctype
+            resp.raise_for_status()
+            result["reachable"] = True
+            is_html = (not ctype) or ("text/html" in ctype) or ("application/xhtml" in ctype)
+            result["is_html"] = is_html
+            if not is_html:
+                result["triggered_signals"] = " ".join(signals).strip()
+                return result
+
+            # Read capped prefix of HTML (head/title/meta/top banners live in first 128-256KB)
+            chunks = []
+            read_so_far = 0
+            cap = max(8192, int(max_bytes or 262144))
+            for chunk in resp.iter_content(chunk_size=16384):
+                if not chunk:
+                    continue
+                remaining = cap - read_so_far
+                if remaining <= 0:
+                    break
+                if len(chunk) > remaining:
+                    chunks.append(chunk[:remaining])
+                    break
+                chunks.append(chunk)
+                read_so_far += len(chunk)
+
+            raw_bytes = b"".join(chunks)
+            encoding = resp.encoding or "utf-8"
+            html_text = raw_bytes.decode(encoding, errors="replace")
+
+        soup = BeautifulSoup(html_text, "html.parser")
 
         title_tag = soup.find("title")
         if title_tag:
@@ -457,7 +502,9 @@ def predict_single(
         triggered_signals = f"{triggered_signals} {scraped['triggered_signals']}".strip()
 
     combined = clean_text(f"{url} {title} {meta_description} {triggered_signals} {ocr_text}")
-    X_text = vectorizer.transform([combined])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        X_text = vectorizer.transform([combined])
 
     features = build_features(url, title, meta_description, triggered_signals)
     scaler_cols = list(scaler.feature_names_in_)
